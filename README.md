@@ -26,7 +26,9 @@ below in the same environment and Codex profile as the desktop app.
   The agent needs `node` on its PATH even if you only want to edit text.
 
 The [marketplace](.agents/plugins/marketplace.json) lists the plugins in
-this repository. Add it once, then install the editor.
+this repository. The commands below enable automatic updates. If you
+prefer to review changes before installing them, [pin the marketplace
+to a commit](#pin-the-marketplace-to-a-commit) instead.
 
 ```sh
 codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git
@@ -60,14 +62,48 @@ For pkgdown articles, also install pkgdown, xml2, Pandoc and the packages
 used by the article. The [editor guide](plugins/rmd-editor/) covers
 rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#troubleshooting).
 
+## Pin the marketplace to a commit
+
+A pin applies to every plugin from this marketplace in the current Codex
+profile. Set it separately on each machine. Branches and tags can move,
+so use the full 40-character ID (SHA) of a commit you've reviewed.
+These examples use the
+[commit that introduced R Markdown Editor 0.3.2](https://github.com/jlmelville/codex-plugins/commit/d2948d0677b3deb22abd7c8bd3d0219a1053ae78).
+
+**New installation.** Add the marketplace with `--ref`, install the editor
+and restart the desktop app. Then [try the example](#try-it).
+
+```sh
+codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git \
+  --ref d2948d0677b3deb22abd7c8bd3d0219a1053ae78
+codex plugin add rmd-editor@james-plugins
+```
+
+**Already installed.** Open the desktop agent's `~/.codex/config.toml`
+(or `$CODEX_HOME/config.toml` if set). In the existing
+`[marketplaces.james-plugins]` section, keep the source settings and add
+or replace this line.
+
+```toml
+ref = "d2948d0677b3deb22abd7c8bd3d0219a1053ae78"
+```
+
+Save the file and restart the desktop app. In Codex 0.180.0, setting
+`auto_update = false` alone still allows updates on startup.
+
+**Update a pinned installation.** Review the [new commits](https://github.com/jlmelville/codex-plugins/commits/main/)
+and copy the full SHA of the one you want. Replace the value of `ref` in
+`config.toml`, save and restart the app. To resume automatic updates,
+remove the `ref` line and restart.
+
 ## Update or remove
 
-If you installed the editor from GitHub, Codex checks for updates
-automatically when you restart the desktop app. Any new commit on the
-branch you track causes Codex to reinstall **all installed plugins from
-this marketplace**, even if only this README changed.
+By default, Codex checks for updates when you restart the desktop app.
+Any new commit on the branch you track causes Codex to reinstall **all
+installed plugins from this marketplace**, even if only this README changed.
 
 To force an update, refresh the marketplace and reinstall the plugin.
+These commands respect the pin if you set one.
 
 ```sh
 codex plugin marketplace upgrade james-plugins
