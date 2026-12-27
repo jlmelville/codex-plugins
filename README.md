@@ -62,8 +62,10 @@ rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#
 
 ## Update or remove
 
-If you installed the editor from GitHub, Codex should update it
-automatically when you restart the desktop app.
+If you installed the editor from GitHub, Codex checks for updates
+automatically when you restart the desktop app. Any new commit on the
+branch you track causes Codex to reinstall **all installed plugins from
+this marketplace**, even if only this README changed.
 
 To force an update, refresh the marketplace and reinstall the plugin.
 
