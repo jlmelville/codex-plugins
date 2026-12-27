@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -62,34 +62,42 @@ test('preview only accepts a desktop-supplied absolute R Markdown path', () => {
   }
 });
 
-test('an open editor can launch preview after Codex replaces its directory', async t => {
+test('an open editor finds the new preview script after Codex replaces its directory', async t => {
   const dir = mkdtempSync(resolve(tmpdir(), 'rmd-editor-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const install = resolve(dir, 'plugin');
   cpSync(root, install, { recursive: true });
+  // Give each copy of preview.sh a distinct marker. The probe reads it with
+  // a real child process, even on runners that cannot create network namespaces.
+  const script = resolve(install, 'preview.sh');
+  writeFileSync(script, '<html>original</html>');
+  cpSync(new URL('./preview-probe.mjs', import.meta.url), resolve(install, 'probe.mjs'));
   const child = spawn(server.command, server.args, {
     cwd: resolve(install, server.cwd),
-    env: { ...process.env, ...server.env },
+    env: {
+      ...process.env, ...server.env,
+      NODE_OPTIONS: '--allow-fs-read=./probe.mjs --import=./probe.mjs',
+    },
     timeout: 5000,
   });
   t.after(() => child.kill());
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   async function preview(id) {
-    // A missing input reaches preview.sh without requiring R or Quarto.
     const params = {
       name: 'preview_rmd', arguments: {},
       _meta: { 'openai/resource': { path: resolve(dir, 'missing.Rmd') } },
     };
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params }) + '\n');
     const { value } = await replies.next();
-    return JSON.parse(value).result.content[0].text;
+    assert.ok(value, 'The preview server exited without a reply');
+    const { result } = JSON.parse(value);
+    assert.ok(!result.isError, result.content[0]?.text);
+    return result._meta.html;
   }
 
-  const first = await preview(1);
-  // Some Linux CI runners block network namespaces.
-  if (first.startsWith('WSL preview needs') && first.includes('unshare:')) return t.skip(first);
-  assert.match(first, /Select an existing local R Markdown file/);
+  assert.equal(await preview(1), '<html>original</html>');
   rmSync(install, { recursive: true });
   cpSync(root, install, { recursive: true });
-  assert.equal(await preview(2), first);
+  writeFileSync(script, '<html>replacement</html>');
+  assert.equal(await preview(2), '<html>replacement</html>');
 });

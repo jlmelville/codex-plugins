@@ -96,7 +96,10 @@ shellcheck -s sh plugins/rmd-editor/*.sh
 ```
 
 The tests start the configured server and check editor registration,
-the UI resource and preview input validation. Use the example above to
-check desktop editing and rendering. For a local install, use
-`codex plugin marketplace add "$PWD"` in a separate Codex profile in
-place of the Git marketplace command. Reinstall after editing the source.
+the UI resource and preview input validation. A test also keeps the
+server open across a simulated reinstall. It runs `cat` in place of the
+sandbox launcher to check which preview script the child process finds.
+Use the example above to check desktop editing and rendering.
+
+For a local install, run `codex plugin marketplace add "$PWD"` from the
+checkout in a separate Codex profile. Reinstall after editing the source.
