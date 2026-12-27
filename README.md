@@ -62,7 +62,10 @@ rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#
 
 ## Update or remove
 
-To update, refresh the marketplace and reinstall the plugin.
+If you installed the editor from GitHub, Codex should update it
+automatically when you restart the desktop app.
+
+To force an update, refresh the marketplace and reinstall the plugin.
 
 ```sh
 codex plugin marketplace upgrade james-plugins
@@ -71,7 +74,8 @@ codex plugin add rmd-editor@james-plugins
 
 To uninstall, run `codex plugin remove rmd-editor@james-plugins`. If you
 no longer use the marketplace, run `codex plugin marketplace remove james-plugins`.
-Save drafts and restart the app after updating or removing the plugin.
+
+After a manual update or removal, save any open drafts and restart the app.
 
 ## Development
 
