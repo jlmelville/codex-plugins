@@ -1,0 +1,20 @@
+{
+  "name": "james-plugins",
+  "interface": {
+    "displayName": "James Plugins"
+  },
+  "plugins": [
+    {
+      "name": "rmd-editor",
+      "source": {
+        "source": "local",
+        "path": "./plugins/rmd-editor"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "rmd-editor",
+  "version": "0.3.0",
+  "description": "Edit R Markdown locally and preview the saved document with pkgdown or Quarto.",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "R Markdown Editor",
+    "shortDescription": "Edit R Markdown and preview with pkgdown or Quarto side by side.",
+    "category": "Productivity"
+  }
+}

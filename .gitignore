@@ -1,0 +1,17 @@
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
+.env
+.env.*
+.codex/
+node_modules/
+.Rproj.user/
+.Rhistory
+.RData
+.Renviron
+.quarto/
+*_files/
+*_cache/
+examples/*.html

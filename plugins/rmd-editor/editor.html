@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-src 'self'">
+<title>R Markdown Editor</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --accent: light-dark(#11645a, #93dbcf);
+    --muted: light-dark(#58625e, #b6c2bf);
+    --line: light-dark(#d9dfdd, #404746);
+    --alert: light-dark(#983e13, #ffb595);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column;
+    color: CanvasText; background: Canvas; font: 14px/1.45 system-ui, sans-serif; }
+  header, .actions, .label { display: flex; align-items: center; gap: 10px; }
+  header { flex-wrap: wrap; justify-content: space-between; padding: 10px 14px;
+    border-bottom: 1px solid var(--line); }
+  .label { flex-wrap: wrap; min-width: 0; gap: 4px 12px; }
+  strong { overflow-wrap: anywhere; font-weight: 600; }
+  #status { font-size: 13px; color: var(--accent); }
+  #status.warn, #error { color: var(--alert); }
+  .actions { margin-left: auto; flex-wrap: wrap; gap: 8px; }
+  button, select { font: inherit; font-weight: 550; padding: 6px 12px; border-radius: 7px;
+    color: CanvasText; background: Canvas; border: 1px solid var(--line); cursor: pointer; }
+  button:hover:enabled, select:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #save { background: var(--accent); color: Canvas; border-color: transparent; }
+  #preview[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+  button:disabled { opacity: .48; cursor: default; }
+  #preview svg { vertical-align: -2px; margin-right: 6px; }
+  kbd { font: inherit; opacity: .8; font-size: 12px; margin-left: 6px; }
+  main { display: flex; min-height: 0; flex: 1; }
+  section { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+  textarea, #measure { flex: 1; width: 100%; min-height: 0; padding: 1.15rem max(1rem, (100% - 82ch)/2);
+    resize: none; border: 0; border-radius: 0; background: Canvas; color: CanvasText;
+    font: 15px/1.6 ui-monospace, Menlo, monospace; tab-size: 2; caret-color: var(--accent); }
+  section[aria-label="Source"] { position: relative; }
+  #measure { position: absolute; top: 0; left: 0; height: 100%; visibility: hidden;
+    overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
+  textarea:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+  #pane { border-left: 1px solid var(--line); }
+  .bar { padding: 6px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    border-bottom: 1px solid var(--line); }
+  .bar, small { font-size: 12px; color: var(--muted); }
+  #progress { margin-right: auto; }
+  #refresh, #theme { padding: 3px 7px; }
+  #error { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35%; overflow: auto;
+    margin: 0; padding: 12px; font: 13px/1.5 ui-monospace, monospace; }
+  iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+  @media (max-width: 600px) {
+    kbd { display: none; }
+    header { padding: 8px 10px; }
+    textarea, #measure { font-size: 13px; padding: 10px; }
+    button { padding: 5px 8px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="label">
+    <strong id="filename">R Markdown Editor</strong>
+    <span id="status" role="status">Connecting…</span>
+  </div>
+  <div class="actions">
+    <small id="hint">Preview runs R code</small>
+    <button id="preview" aria-pressed="false" aria-controls="pane" aria-describedby="hint"
+      title="Only preview documents you trust." disabled><svg
+      aria-hidden="true" width="15" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor"
+      stroke-width="1.4"><rect x="1" y="1" width="14" height="12" rx="2"/><path d="M8 1v12"/></svg><span>Preview</span></button>
+    <button id="save" disabled><span>Save</span><kbd>⌘S</kbd></button>
+  </div>
+</header>
+<main>
+  <section aria-label="Source">
+    <textarea aria-label="R Markdown source" spellcheck="false" autocorrect="off"
+      autocapitalize="off" autocomplete="off" wrap="soft" readonly></textarea>
+    <div id="measure" aria-hidden="true"></div>
+  </section>
+  <section id="pane" aria-label="Preview" hidden>
+    <div class="bar">
+      <span id="progress" role="status"></span>
+      <select id="theme" aria-label="Preview theme" title="Preview theme" hidden>
+        <option value="auto">Auto</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <button id="refresh" title="Render the saved file again">Refresh</button>
+    </div>
+    <pre id="error" role="alert" hidden></pre>
+    <iframe title="Rendered document" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
+  </section>
+</main>
+<script>
+'use strict';
+const editor = document.querySelector('textarea');
+const button = document.querySelector('#save');
+if (!navigator.platform.startsWith('Mac')) button.querySelector('kbd').textContent = 'Ctrl+S';
+const statusLine = document.querySelector('#status');
+
+function status(text, warn = false) {
+  statusLine.textContent = text;
+  statusLine.classList.toggle('warn', warn);
+}
+
+// Only the desktop host can assign a document. There is no path chooser.
+const pending = new Map();
+let nextId = 0;
+let origin;
+let file;
+let saved, etag, newline, saving = false;
+function send(message) {
+  // The initial hello contains no document data. An opaque iframe origin
+  // requires "*", but the destination is always our direct parent.
+  parent.postMessage({ jsonrpc: '2.0', ...message },
+    origin && origin !== 'null' ? origin : '*');
+}
+function request(method, params) {
+  return new Promise((resolve, reject) => {
+    const id = ++nextId;
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
+}
+
+addEventListener('message', event => {
+  const msg = event.data;
+  if (event.source !== parent || parent === window || msg?.jsonrpc !== '2.0') return;
+  if (origin !== undefined && origin !== event.origin) return;
+  if (!msg.method && pending.has(msg.id)) {
+    origin = event.origin;
+    const call = pending.get(msg.id);
+    pending.delete(msg.id);
+    if (msg.error) call.reject(new Error('Host request failed.'));
+    else call.resolve(msg.result);
+  } else if (msg.method === 'ui/notifications/tool-input' && !file) {
+    const selected = msg.params?.arguments?.file;
+    if (!/\.rmd$/i.test(selected?.name) || !selected.resourceUri) {
+      status('Select an .Rmd file.', true);
+      return;
+    }
+    file = selected;
+    loadFile();
+  } else if (msg.method === 'ui/resource-teardown') {
+    send({ id: msg.id, result: {} });
+  }
+});
+
+async function loadFile() {
+  document.querySelector('#filename').textContent = file.name;
+  document.title = file.name + ' · R Markdown Editor';
+  status('Reading…');
+  try {
+    const result = await request('resources/read', {
+      uri: file.resourceUri, _meta: { 'openai/resource': { representation: 'text' } },
+    });
+    const entry = result.contents.find(item => item.uri === file.resourceUri);
+    if (typeof entry?.text !== 'string') throw new Error();
+    const meta = entry._meta?.['openai/resource'];
+    newline = entry.text.includes('\r\n') ? '\r\n' : '\n';
+    editor.value = entry.text;
+    editor.setSelectionRange(0, 0);
+    saved = editor.value;
+    preview.disabled = false;
+    if (meta?.writable !== true) return status('Read only · Codex did not grant writes.', true);
+    if (!meta.etag) return status('Read only · No file version from Codex.', true);
+    etag = meta.etag;
+    editor.readOnly = false;
+    status('Ready');
+    editor.focus();
+  } catch {
+    status('Could not read this file from Codex.', true);
+  }
+}
+
+function update() {
+  const dirty = saved !== editor.value;
+  const combined = 'Save & Preview';
+  button.disabled = saving || editor.readOnly || !dirty;
+  button.querySelector('span').textContent = dirty && !pane.hidden ? combined : 'Save';
+  preview.disabled = saving && pane.hidden;
+  preview.querySelector('span').textContent = !pane.hidden ? 'Hide preview'
+    : dirty ? combined : 'Preview';
+  refresh.disabled = busy || saving || dirty;
+  if (!pane.hidden) showProgress();
+}
+editor.addEventListener('input', () => {
+  update();
+  if (!saving) status(button.disabled ? 'Unchanged' : 'Unsaved');
+});
+
+async function save(openPreview = false) {
+  if (button.disabled) return;
+  const draft = editor.value;
+  saving = true;
+  update();
+  status('Saving…');
+  try {
+    const result = await request('openai/resources/write', {
+      uri: file.resourceUri, ifMatch: etag, text: draft.replaceAll('\n', newline),
+    });
+    if (result.outcome === 'conflict') {
+      status('File changed on disk. Copy your draft before reopening.', true);
+    } else if (result.outcome === 'saved' && result.etag) {
+      saved = draft;
+      etag = result.etag;
+      if (openPreview) setPreview(true);
+      if (!pane.hidden) render();
+      status(saved === editor.value ? 'Saved' : 'Unsaved');
+    } else {
+      status('Save not confirmed. Keep this tab open.', true);
+    }
+  } catch {
+    status('Save failed. Your draft is still here.', true);
+  } finally {
+    saving = false;
+    update();
+  }
+}
+const preview = document.querySelector('#preview');
+const pane = document.querySelector('#pane');
+const frame = pane.querySelector('iframe');
+const progress = document.querySelector('#progress');
+const refresh = document.querySelector('#refresh');
+const errorBox = document.querySelector('#error');
+const theme = document.querySelector('#theme');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+let renderer = '';
+let busy = false, queued = false;
+
+function applyTheme(doc) {
+  if (theme.hidden || !doc) return;
+  const auto = dark.matches ? 'dark' : 'light';
+  doc.documentElement.dataset.bsTheme = theme.value === 'auto' ? auto : theme.value;
+}
+theme.addEventListener('change', () => applyTheme(frame.contentDocument));
+dark.addEventListener('change', () => applyTheme(frame.contentDocument));
+
+function showProgress() {
+  progress.textContent = busy ? 'Rendering…'
+    : !errorBox.hidden ? (frame.hidden ? 'Preview failed' : 'Showing last good preview')
+    : editor.value === saved ? renderer + ' · Up to date' : 'Save to update preview';
+}
+
+// Build section jumps without running the site's JavaScript.
+function addContents(page) {
+  const toc = page.querySelector('#toc');
+  if (!toc) return;
+  // pkgdown's mobile sidebar uses 100vw, which includes the frame's scrollbar.
+  toc.closest('aside')?.style.setProperty('max-width', 'calc(100% - 1rem)');
+  const list = page.createElement('div');
+  list.className = 'nav flex-column';
+  for (const section of page.querySelectorAll('main h2[id]')) {
+    const jump = page.createElement('button');
+    jump.className = 'nav-link text-start text-body px-2 py-1';
+    jump.textContent = section.textContent.trim();
+    jump.onclick = () => section.scrollIntoView();
+    list.append(jump);
+  }
+  if (list.childElementCount) toc.append(list);
+  else toc.remove();
+}
+
+// A textarea exposes character offsets, but not the positions of soft wraps.
+// Measure the same text at the editor's actual width, including its padding.
+const measure = document.querySelector('#measure');
+let landmarks, pendingScroll, useCaret = false;
+let previewJump;
+
+// Keep offsets in the original UTF-16 text. Mask markup and link destinations
+// with spaces so visible link labels and formatted words still point into it.
+function words(text) {
+  const visible = text.replace(/<[^>]*>|\]\([^)]+\)/g, m => ' '.repeat(m.length));
+  return Array.from(visible.matchAll(/[\p{L}\p{M}\p{N}_]+/gu));
+}
+
+function landmarksFor(page) {
+  measure.style.width = editor.clientWidth + 'px';
+  measure.textContent = editor.value;
+  const key = s => words(s).map(w => w[0]).join('').toLowerCase();
+  const sources = new WeakMap();
+  // Either end can still match the last render while the other is being edited.
+  const edge = 32;
+  const blocks = new Map();
+  for (const block of editor.value.matchAll(/^.+(?:\n.+)*/gm)) {
+    const text = key(block[0]);
+    if (!text) continue;
+    for (const part of new Set([text.slice(0, edge), text.slice(-edge)])) {
+      // A repeated passage is ambiguous. Try the other end or skip it.
+      blocks.set(part, blocks.has(part) ? null : block);
+    }
+  }
+  const title = /^---\n[\s\S]*?\n---(?:\n|$)/.exec(editor.value)?.[0].match(/^title:[ \t]*(.+)$/m);
+  const heading = page.querySelector('h1');
+  if (title && heading && key(title[1]) === key(heading.textContent)) {
+    sources.set(heading, { text: title[1], offset: title.index + title[0].length - title[1].length });
+  }
+  const points = [[0, 0]];
+  const range = document.createRange();
+  const root = page.querySelector('main') || page.body;
+  const top = measure.getBoundingClientRect().top;
+  const scroll = page.scrollingElement.scrollTop;
+  for (const node of root.querySelectorAll('h2,h3,h4,p,summary')) {
+    // Chromium can report boxes for the hidden children of a closed fold.
+    if (node.localName !== 'summary' && node.closest('details:not([open])')) continue;
+    const text = key(node.textContent);
+    const block = blocks.get(text.slice(0, edge)) || blocks.get(text.slice(-edge));
+    if (!block || !node.getClientRects().length) continue;
+    sources.set(node, { text: block[0], offset: block.index });
+    range.setStart(measure.firstChild, block.index);
+    range.setEnd(measure.firstChild, block.index + block[0].length);
+    const src = range.getBoundingClientRect();
+    const dst = node.getBoundingClientRect();
+    if (src.top - top <= points.at(-1)[0] || dst.top + scroll < points.at(-1)[1]) continue;
+    points.push([src.top - top, dst.top + scroll], [src.bottom - top, dst.bottom + scroll]);
+  }
+  points.push([editor.scrollHeight, page.scrollingElement.scrollHeight]);
+  return { points, sources };
+}
+
+function sourceY(offset) {
+  const range = document.createRange();
+  range.setStart(measure.firstChild, offset);
+  range.collapse(true);
+  return range.getBoundingClientRect().top - measure.getBoundingClientRect().top;
+}
+
+function editWord(page, event) {
+  if (editor.readOnly || event.button !== 0) return;
+  const node = event.target.closest('p,h1,h2,h3,h4,summary');
+  const selection = page.getSelection();
+  if (!node || selection?.isCollapsed || !selection?.rangeCount) return;
+  const selected = selection.getRangeAt(0);
+  if (!node.contains(selected.startContainer) || !node.contains(selected.endContainer)) return;
+
+  landmarks ??= landmarksFor(page);
+  const source = landmarks.sources.get(node);
+  if (!source) return;
+  const before = page.createRange();
+  before.selectNodeContents(node);
+  before.setEnd(selected.startContainer, selected.startOffset);
+  const start = before.toString().length;
+  const rendered = words(node.textContent);
+  const i = rendered.findIndex(w => w.index + w[0].length > start);
+  if (i < 0 || rendered[i].index >= start + selected.toString().length) return;
+
+  // Match the occurrence from either unchanged end of the paragraph. A draft
+  // may have gained or lost words since the last render.
+  const draft = words(source.text);
+  const left = rendered.slice(0, i + 1).every((w, j) => w[0] === draft[j]?.[0]);
+  const right = rendered.slice(i).every((w, j) => w[0] === draft.at(i + j - rendered.length)?.[0]);
+  const tail = draft.length - (rendered.length - i);
+  // Prefer the paragraph start to a guess if the two ends disagree.
+  let word = draft[0];
+  if (left && (!right || i === tail)) word = draft[i];
+  else if (right && !left) word = draft[tail];
+  const offset = source.offset + word.index;
+  const y = sourceY(offset);
+  selection.removeAllRanges();
+  editor.focus({ preventScroll: true });
+  editor.setSelectionRange(offset, offset);
+  if (y < editor.scrollTop + 24 || y > editor.scrollTop + editor.clientHeight - 24) {
+    editor.scrollTop = y - editor.clientHeight / 2;
+  }
+  // Don't feed this programmatic scroll and selection back to the preview.
+  previewJump = { offset, top: editor.scrollTop };
+}
+
+function followSource() {
+  pendingScroll = 0;
+  const page = frame.contentDocument;
+  if (pane.hidden || frame.hidden || !page?.scrollingElement) return;
+  if (previewJump && previewJump.offset === editor.selectionStart &&
+      previewJump.top === editor.scrollTop && editor.selectionStart === editor.selectionEnd) return;
+  previewJump = null;
+  landmarks ??= landmarksFor(page);
+  const view = page.scrollingElement;
+  if (!useCaret && editor.scrollTop <= 0) return view.scrollTo({ top: 0, behavior: 'instant' });
+  const height = view.clientHeight;
+  let y = editor.scrollTop + editor.clientHeight / 2;
+  if (useCaret && measure.firstChild) {
+    const caret = editor.selectionDirection === 'backward' ? editor.selectionStart : editor.selectionEnd;
+    const pos = sourceY(caret);
+    if (pos >= editor.scrollTop && pos < editor.scrollTop + editor.clientHeight) y = pos;
+  }
+  // Interpolate through plots, chunks and collapsed sections between prose.
+  const { points } = landmarks;
+  const i = points.findIndex(([x]) => x > y);
+  if (i < 1) return;
+  const [x1, y1] = points[i - 1];
+  const [x2, y2] = points[i];
+  const target = y1 + (y - x1) * (y2 - y1) / (x2 - x1);
+  // Keep the preview still while typing within the visible passage.
+  if (useCaret && target > view.scrollTop + Math.max(62, height * .15)
+      && target < view.scrollTop + height * .85) return;
+  view.scrollTo({ top: target - height / 2, behavior: 'instant' });
+}
+
+function scheduleFollow(caret = false) {
+  if (pane.hidden || frame.hidden) return;
+  useCaret = caret;
+  pendingScroll ||= requestAnimationFrame(followSource);
+}
+editor.addEventListener('scroll', () => scheduleFollow());
+editor.addEventListener('selectionchange', () => scheduleFollow(true));
+editor.addEventListener('input', () => {
+  landmarks = previewJump = null;
+  scheduleFollow(true);
+});
+new ResizeObserver(() => { landmarks = null; scheduleFollow(); }).observe(editor);
+
+function display(html, follow) {
+  // Keep document styles, plots and native code folds. The preview sandbox
+  // disallows scripts, forms and top navigation. No remote origins are allowed.
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script, iframe, object, embed, base, meta[http-equiv], .code-copy-button')
+    .forEach(node => node.remove());
+  const article = doc.documentElement.dataset.rmdPreview === 'pkgdown';
+  renderer = article ? 'pkgdown' : 'Quarto';
+  theme.hidden = !article || !doc.querySelector('#dropdown-lightswitch');
+  if (article) {
+    applyTheme(doc);
+    // Keep the site masthead. Omit site controls that would need scripts or navigation.
+    doc.querySelectorAll('.navbar-toggler, #navbar, .anchor').forEach(node => node.remove());
+    // Keep Bootstrap's link colours after removing navigation targets.
+    doc.querySelectorAll('a[href]:not([class])').forEach(a => a.className = 'preview-link');
+  }
+  doc.querySelectorAll('a[href], area[href]').forEach(node => node.removeAttribute('href'));
+  // Desktop accepts inline CSS but rejects Quarto's data-URL stylesheets.
+  // Preserve cascade order and escape closing tags before serializing srcdoc.
+  for (const link of doc.querySelectorAll('link[rel="stylesheet"][href^="data:text/css,"]')) {
+    const style = doc.createElement('style');
+    style.media = link.media;
+    style.textContent = decodeURIComponent(link.getAttribute('href').slice('data:text/css,'.length))
+      .replaceAll('</', '<\\/');
+    link.replaceWith(style);
+  }
+  const top = frame.contentDocument?.scrollingElement?.scrollTop || 0;
+  frame.onload = () => {
+    const page = frame.contentDocument;
+    if (!page) return;
+    if (article) {
+      applyTheme(page);
+      addContents(page);
+    }
+    landmarks = previewJump = null;
+    page.addEventListener('toggle', () => { landmarks = null; }, true);
+    page.addEventListener('dblclick', event => editWord(page, event));
+    page.scrollingElement?.scrollTo({ top, behavior: 'instant' });
+    if (follow) scheduleFollow(useCaret);
+  };
+  frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
+  frame.hidden = false;
+}
+
+async function render(follow = true) {
+  // If more saves arrive during a render, only render the newest file next.
+  if (busy) { queued = true; return; }
+  busy = true;
+  errorBox.hidden = true;
+  update();
+  try {
+    const result = await request('tools/call', { name: 'preview_rmd', arguments: {} });
+    if (pane.hidden || queued) return;
+    if (result.isError) throw new Error(result.content?.[0]?.text || 'Render failed.');
+    if (!result._meta?.html) throw new Error('Codex did not return a preview. Reopen the file and try again.');
+    display(result._meta.html, follow);
+  } catch (error) {
+    errorBox.textContent = error.message;
+    errorBox.hidden = false;
+  } finally {
+    busy = false;
+    if (queued && !pane.hidden) { queued = false; render(); }
+    else update();
+  }
+}
+
+function setPreview(visible) {
+  pane.hidden = !visible;
+  preview.setAttribute('aria-pressed', String(visible));
+  document.querySelector('#hint').textContent = visible ? 'Runs R on save' : 'Preview runs R code';
+  if (!visible) queued = false;
+  update();
+}
+
+preview.addEventListener('click', () => {
+  if (!pane.hidden) return setPreview(false);
+  if (saved !== editor.value) return save(true);
+  setPreview(true);
+  render();
+});
+refresh.addEventListener('click', () => render(false));
+button.addEventListener('click', () => save());
+document.addEventListener('keydown', event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    save();
+  }
+});
+
+request('ui/initialize', {
+  protocolVersion: '2026-01-26',
+  appInfo: { name: 'rmd-editor', version: '0.3.0' },
+  appCapabilities: {},
+}).then(() => {
+  if (!file) status('Waiting for the selected file…');
+  send({ method: 'ui/notifications/initialized' });
+}).catch(() => status('Codex could not start this editor.', true));
+</script>
+</body>
+</html>

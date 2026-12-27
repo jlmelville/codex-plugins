@@ -1,0 +1,102 @@
+# R Markdown Editor
+
+[Install the plugin on macOS or WSL2](../../README.md#install).
+
+Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
+**Allow once** for the first session.
+
+- Use **⌘S** (Windows **Ctrl+S**) or **Save** and wait for **Saved** before closing the tab.
+  There is no autosave or separate draft store.
+- **Preview** opens the saved file beside the source. With unsaved edits,
+  the button becomes **Save & Preview**. Rendering starts after Codex
+  confirms the save. A failed save leaves your draft in the editor.
+- With the pane open, **Save & Preview** or the save shortcut refreshes the preview.
+  You can keep typing during a render. The latest save takes priority.
+- Scroll or move the caret in the source to bring the corresponding
+  passage into view. You can also scroll the preview independently.
+  Following uses the last render and never saves or runs R. It matches
+  paragraphs and headings and estimates positions between them, so large
+  rewrites, hidden code and generated output can be approximate.
+- Double-click a word in a preview paragraph or heading to focus the
+  source at the start of that word. The caret leaves the text unselected.
+  When edits make the word ambiguous, the editor uses the first word of
+  the matched paragraph. Unmatched blocks, images and code output stay
+  in the preview. Jumping never saves or reruns R.
+- **Refresh** renders again, for example after a stylesheet change. If
+  rendering fails, the pane shows the error above the last good result.
+- **Hide preview** restores the full editor and stops triggering renders.
+  A render already in progress can finish.
+
+## Which preview opens?
+
+For a file directly in `vignettes/articles/` with `DESCRIPTION` and
+`_pkgdown.yml` at the package root, the editor uses `pkgdown::build_article()`.
+It builds just the open article and its local theme in a temporary directory.
+Each save with the pane open runs the article's R chunks again. It leaves
+the project's `docs/` alone. Use **Refresh** after changing the theme.
+
+The preview supports Bootstrap 5 layouts like quadra's, code highlighting,
+`pkgdown/extra.css`, local images and second-level section jumps. If the
+site has a light switch, **Auto** follows the system. **Light** and **Dark**
+change the preview instantly and persist for this tab. Site menus, search,
+outgoing links, JavaScript widgets and CDN math rendering are disabled.
+
+Other files use standalone Quarto with document styles and adjacent
+stylesheets. The preview bar names the renderer.
+
+## Trust and scope
+
+**Only preview files and projects you trust.** R runs with your local
+file permissions and can read and modify files. The Mac uses a network
+restriction through `sandbox-exec`. Linux uses a separate network namespace
+through `unshare`. If the launcher fails, the preview stops. These measures
+do not isolate the filesystem or protect against untrusted R code, local
+services or Windows interoperability. Source-only editing never launches
+a renderer. A separate watcher can still respond to saves.
+
+Desktop supplies the file and its version. A stale save is rejected. Copy
+your draft before reopening if another program changed the file. The
+editor supports UTF-8 text with uniform LF or CRLF line endings.
+
+Both renderers work from a temporary copy of the saved source, adjacent
+CSS and the adjacent `figures/` folder. Standalone Quarto executes R in the
+original source directory. For pkgdown the editor also copies package
+metadata, help files and site assets. Chunks run in the temporary article
+directory. Other articles, arbitrary project files and newly edited package
+code are outside this preview. The limits are 90 seconds and 16 MiB of HTML.
+No preview server needs to stay running.
+
+For articles that use a package under development, the renderer looks in
+`~/Library/Caches/rmd-editor/R-library` on macOS or
+`${XDG_CACHE_HOME:-$HOME/.cache}/rmd-editor/R-library` on Linux
+before the normal R libraries. Only
+previews use this extra path. An installed build stays at that revision until
+rebuilt. Refresh it when the package code changes or the cache is cleared.
+
+## Local code and dependencies
+
+The plugin has no front-end packages, downloads, CDNs or build steps.
+On macOS it uses ChatGPT's bundled Node, system tools and RStudio's Quarto.
+WSL2 uses Linux Node, util-linux, system tools and Quarto.
+Both use local R. The article path uses the installed
+pkgdown (tested with 2.2.1), its existing xml2 and knitr
+dependencies, and Pandoc. These installations can change independently.
+
+- `.codex-plugin/plugin.json` registers the plugin. `.mcp.json` runs
+  `start.sh`, which selects Node and grants it read access to the editor HTML.
+  The child process permission is needed to run the renderers.
+  Node's permissions cannot isolate child processes.
+- `server.mjs` provides the editor and an app-only preview action over
+  stdio. The latter takes no arguments. Desktop supplies the current
+  absolute file path in tool metadata. The HTML result is returned in
+  component metadata. No chat turn is needed to edit, save or preview.
+- `preview.sh` runs through the system shell under the platform's
+  network restriction. It accepts the file as a positional parameter, isolates
+  the output and cleans up the temporary copy.
+- `pkgdown.R` invokes the single-article builder, embeds the local
+  Bootstrap and extra stylesheets and images, and drops scripts and
+  external stylesheets.
+- `editor.html` holds all UI code and styles. It displays output
+  in a sandboxed local frame with scripts, forms and remote assets blocked.
+
+[Desktop file API](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#file-extension-entrypoint) · [Quarto render](https://quarto.org/docs/cli/render.html)
