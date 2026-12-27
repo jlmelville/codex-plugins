@@ -70,6 +70,9 @@ async function render(params) {
   };
   try {
     const { stdout } = await run(launcher, [...flags, '/bin/sh', './preview.sh', path], {
+      // Desktop can replace the installed directory while this server is running.
+      // Resolve the path again so the child does not inherit a deleted directory.
+      cwd: import.meta.dirname,
       timeout: 90000, maxBuffer: 16 * 1024 * 1024, env,
     });
     if (!stdout.includes('<html')) return problem('The renderer returned no HTML.');
@@ -96,7 +99,7 @@ async function reply(method, params) {
         protocolVersion: supported.includes(params.protocolVersion)
           ? params.protocolVersion : supported[0],
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'rmd-editor', version: '0.3.0' },
+        serverInfo: { name: 'rmd-editor', version: '0.3.1' },
       } };
     }
     case 'ping': return { result: {} };

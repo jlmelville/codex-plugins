@@ -1,7 +1,9 @@
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
 
@@ -58,4 +60,36 @@ test('preview only accepts a desktop-supplied absolute R Markdown path', () => {
     assert.equal(result.isError, true);
     assert.match(result.content[0].text, /Reopen a local \.Rmd/);
   }
+});
+
+test('an open editor can launch preview after Codex replaces its directory', async t => {
+  const dir = mkdtempSync(resolve(tmpdir(), 'rmd-editor-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const install = resolve(dir, 'plugin');
+  cpSync(root, install, { recursive: true });
+  const child = spawn(server.command, server.args, {
+    cwd: resolve(install, server.cwd),
+    env: { ...process.env, ...server.env },
+    timeout: 5000,
+  });
+  t.after(() => child.kill());
+  const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  async function preview(id) {
+    // A missing input reaches preview.sh without requiring R or Quarto.
+    const params = {
+      name: 'preview_rmd', arguments: {},
+      _meta: { 'openai/resource': { path: resolve(dir, 'missing.Rmd') } },
+    };
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params }) + '\n');
+    const { value } = await replies.next();
+    return JSON.parse(value).result.content[0].text;
+  }
+
+  const first = await preview(1);
+  // Some Linux CI runners block network namespaces.
+  if (first.startsWith('WSL preview needs') && first.includes('unshare:')) return t.skip(first);
+  assert.match(first, /Select an existing local R Markdown file/);
+  rmSync(install, { recursive: true });
+  cpSync(root, install, { recursive: true });
+  assert.equal(await preview(2), first);
 });
