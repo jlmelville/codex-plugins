@@ -99,7 +99,7 @@ async function reply(method, params) {
         protocolVersion: supported.includes(params.protocolVersion)
           ? params.protocolVersion : supported[0],
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'rmd-editor', version: '0.3.1' },
+        serverInfo: { name: 'rmd-editor', version: '0.3.2' },
       } };
     }
     case 'ping': return { result: {} };

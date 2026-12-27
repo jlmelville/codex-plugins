@@ -35,7 +35,7 @@ It builds just the open article and its local theme in a temporary directory.
 Each save with the pane open runs the article's R chunks again. It leaves
 the project's `docs/` alone. Use **Refresh** after changing the theme.
 
-The preview supports Bootstrap 5 layouts like quadra's, code highlighting,
+The preview supports Bootstrap 5 layouts, code highlighting,
 `pkgdown/extra.css`, local images and second-level section jumps. If the
 site has a light switch, **Auto** follows the system. **Light** and **Dark**
 change the preview instantly and persist for this tab. Site menus, search,
@@ -69,9 +69,42 @@ No preview server needs to stay running.
 For articles that use a package under development, the renderer looks in
 `~/Library/Caches/rmd-editor/R-library` on macOS or
 `${XDG_CACHE_HOME:-$HOME/.cache}/rmd-editor/R-library` on Linux
-before the normal R libraries. Only
-previews use this extra path. An installed build stays at that revision until
-rebuilt. Refresh it when the package code changes or the cache is cleared.
+before the normal R libraries. Only previews use this extra path. Rebuild
+the installed package when its code changes or the cache is cleared.
+
+## Troubleshooting
+
+**The editor is missing.** Run `codex plugin list -m james-plugins --json`
+and check that `rmd-editor` is installed and enabled. If the Windows app and
+the WSL CLI show different plugins, check [which Codex home each uses](https://learn.chatgpt.com/docs/windows/windows-app#share-config-auth-and-sessions-with-wsl).
+Quit the app completely and reopen it after changing plugins.
+
+**The editor won't open.** From the installed plugin directory printed by
+`codex plugin add`, check that the server can start.
+
+```sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | /bin/sh ./start.sh
+```
+
+Look for a reply containing `"result":{}`. Node may also print a warning
+about child processes. On WSL2, `node -p 'process.platform + " " + process.version'`
+should report Linux and Node 24.
+
+**Editing works but WSL2 preview fails.** Check that your Linux user can
+create the network namespace required for preview.
+
+```sh
+/usr/bin/unshare --user --map-current-user --net -- /bin/true
+```
+
+The command should exit successfully without printing anything. If it
+fails, preview stops. If it succeeds, check that the renderer can find
+your tools in `/usr/local/bin`, `/usr/bin`, `/bin` or `/opt/quarto/bin`.
+
+**Two editors appear.** If you previously installed the local prototype,
+save drafts and remove the old copy with `codex plugin remove rmd-editor@james-local`
+on Mac or `codex plugin remove rmd-editor@rmd-local` for the earlier WSL
+bundle. Keep only one copy enabled.
 
 ## Local code and dependencies
 
@@ -83,9 +116,9 @@ pkgdown (tested with 2.2.1), its existing xml2 and knitr
 dependencies, and Pandoc. These installations can change independently.
 
 - `.codex-plugin/plugin.json` registers the plugin. `.mcp.json` runs
-  `start.sh`, which selects Node and grants it read access to the editor HTML.
-  The child process permission is needed to run the renderers.
-  Node's permissions cannot isolate child processes.
+  `start.sh`, which selects Node and grants it read access to `server.mjs`
+  and `editor.html`. Node needs permission to start the renderers. Its
+  file permissions do not extend to those child processes.
 - `server.mjs` provides the editor and an app-only preview action over
   stdio. The latter takes no arguments. Desktop supplies the current
   absolute file path in tool metadata. The HTML result is returned in

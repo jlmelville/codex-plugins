@@ -1,89 +1,77 @@
 # Codex plugins
 
-Small tools for writing in the Codex desktop app.
-
 [**R Markdown Editor**](plugins/rmd-editor/) lets you edit a local `.Rmd`
-file beside its rendered preview. Save to refresh the preview, scroll the
-source to follow a passage, or double-click a word in the preview to edit it.
-For a pkgdown article, the editor builds just that article with its site
-styles. Other documents use Quarto.
+file in the Codex desktop app with the rendered document alongside it.
+Save to refresh the preview. Scroll through the source and the preview
+follows along. Double-click a word in the preview to jump back to it in
+the source.
 
-The [marketplace](.agents/plugins/marketplace.json) is a short list of
-plugins in this repository. Codex fetches the repository and installs a
-copy of the plugin you choose. There is no separate service, npm install,
-front-end build or CDN.
+![R Markdown source on the left and its Quarto preview with a plot on the right](examples/rmd-editor.png)
+
+For a [pkgdown article](plugins/rmd-editor/README.md#which-preview-opens),
+the editor builds just that article with the site's styles. Other documents
+use Quarto. Editing and previewing run locally, with no npm install, CDN or
+separate preview server.
 
 ## Install
 
-Use the Codex CLI with `codex plugin` support in the same environment and
-profile as the desktop app. Git needs SSH access to this repository.
+You need Git and a Codex CLI that supports `codex plugin`. Run the commands
+below in the same environment and Codex profile as the desktop app.
 
-- **macOS** — The editor uses Node bundled with
-  `/Applications/ChatGPT.app`. Standalone preview uses Quarto bundled with
-  `/Applications/RStudio.app`.
-- **Windows with WSL2** — In the Windows app, [select the WSL agent](https://learn.chatgpt.com/docs/windows/windows-app#windows-subsystem-for-linux-wsl)
-  and restart. The terminal setting is separate. Run the commands below
-  inside that WSL2 distribution as the same Linux user. Use Linux Git,
-  Codex CLI and Node 24 on the agent's PATH. The desktop file handoff
-  still needs testing on Windows.
+- **macOS** — The editor uses the copy of Node bundled with
+  `/Applications/ChatGPT.app`.
+- **Windows with WSL2** — [Set the desktop agent to WSL](https://learn.chatgpt.com/docs/windows/windows-app#windows-subsystem-for-linux-wsl)
+  and restart the app. Changing the terminal alone won't switch the agent.
+  Use Linux Git, the Linux Codex CLI and Node 24 in the same distribution.
+  The agent needs `node` on its PATH even if you only want to edit text.
 
-Run once per machine.
+The [marketplace](.agents/plugins/marketplace.json) lists the plugins in
+this repository. Add it once, then install the editor.
 
 ```sh
-codex plugin marketplace add ssh://git@github.com/jlmelville/codex-plugins.git
+codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git
 codex plugin add rmd-editor@james-plugins
-codex plugin list -m james-plugins --json
 ```
 
-Check that the editor is installed and enabled. If you previously installed
-a local copy, save drafts and remove that copy with
-`codex plugin remove rmd-editor@james-local` on the original Mac or
-`codex plugin remove rmd-editor@rmd-local` for the earlier WSL bundle.
-Keep only one copy enabled. Fully quit the desktop app (⌘Q on Mac) and
+Save any open drafts, quit the desktop app completely (⌘Q on Mac) and
 reopen it.
 
 ## Try it
 
-Open a local copy of [try-me.Rmd](examples/try-me.Rmd) in Codex and choose
-**R Markdown Editor**. Grant file access, edit a word and press **⌘S** or
-**Ctrl+S**. Wait for **Saved** before closing. For a preview, click
-**Preview** and double-click the second “map” to jump to it in the source.
+On GitHub, open [try-me.Rmd](examples/try-me.Rmd) and choose **Download
+raw file**. Save it in a project you can edit. If you use WSL2, put it in
+your Linux project. Open the file in Codex, choose **R Markdown Editor**
+and grant access to the file.
 
-**Only preview projects you trust.** Preview executes R code with your file
-permissions, including on each save while the pane is open. Source editing
-alone needs no R installation. See [the editor guide](plugins/rmd-editor/README.md)
-for file access, rendering limits and package library paths.
+You can edit and save without R. To preview the example, you also need
+R, knitr, rmarkdown and Quarto. On macOS the editor uses the Quarto
+installation in `/Applications/RStudio.app`. On WSL2 use the Linux versions.
 
-### Preview requirements
+**Only preview projects you trust.** Preview runs R code with your file
+permissions. While the preview is open, each save runs that code again.
 
-- Use local R, knitr and rmarkdown. For standalone documents use Quarto.
-  For pkgdown articles also provide pkgdown, xml2, Pandoc and the packages
-  the article uses in the same environment.
-- In WSL2 use Linux versions of the tools. The renderer searches
-  `/usr/local/bin`, `/usr/bin`, `/bin` and `/opt/quarto/bin`. Check Node
-  and network isolation as your usual user.
+1. Choose **Preview**. You should see the plot above.
+2. Double-click the second **map** in the preview. The cursor should land
+   just before that word in the source, between the Markdown asterisks.
+3. Change `^2` to `^3` in the plot command. Press **⌘S** or **Ctrl+S**
+   and watch the plot change. Wait for **Saved** before closing the tab.
 
-```sh
-node --permission -p 'process.platform + " " + process.version'
-/usr/bin/unshare --user --map-current-user --net -- /bin/true
-```
-
-Node should report Linux. If the second command fails, preview stops
-without retrying with networking enabled. Editing can still work.
+For pkgdown articles, also install pkgdown, xml2, Pandoc and the packages
+used by the article. The [editor guide](plugins/rmd-editor/) covers
+rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#troubleshooting).
 
 ## Update or remove
 
-After reviewing changes, refresh the Git marketplace and reinstall the
-plugin. Save drafts and restart the desktop app after each change.
+To update, refresh the marketplace and reinstall the plugin.
 
 ```sh
 codex plugin marketplace upgrade james-plugins
 codex plugin add rmd-editor@james-plugins
 ```
 
-To uninstall, run `codex plugin remove rmd-editor@james-plugins`.
-Remove the catalog with `codex plugin marketplace remove james-plugins`
-if you no longer use any of its plugins.
+To uninstall, run `codex plugin remove rmd-editor@james-plugins`. If you
+no longer use the marketplace, run `codex plugin marketplace remove james-plugins`.
+Save drafts and restart the app after updating or removing the plugin.
 
 ## Development
 
@@ -103,3 +91,7 @@ Use the example above to check desktop editing and rendering.
 
 For a local install, run `codex plugin marketplace add "$PWD"` from the
 checkout in a separate Codex profile. Reinstall after editing the source.
+
+## License
+
+[MIT](LICENSE)
