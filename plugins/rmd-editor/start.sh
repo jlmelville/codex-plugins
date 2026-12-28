@@ -5,7 +5,8 @@ case "$(uname -s)" in
   Darwin) runtime=/Applications/ChatGPT.app/Contents/Resources/node ;;
   Linux) runtime=node ;;
   *)
-    echo "R Markdown Editor requires macOS or a Linux agent in WSL2." >&2; exit 1
+    echo "R Markdown Editor requires macOS or a Linux agent in WSL2." >&2
+    exit 1
     ;;
 esac
 
