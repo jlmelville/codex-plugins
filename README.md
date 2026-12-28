@@ -66,11 +66,27 @@ codex plugin add rmd-editor@james-plugins
 Save any open drafts, quit the desktop app completely (⌘Q on Mac) and
 reopen it.
 
+### Choose the default viewer
+
+If Codex opens a file in its built-in viewer, **check the Download menu**
+in the file tab. That's where the notebook viewer on Windows with WSL2
+puts the editor choices. If you see **Open** instead, click the arrow
+beside it (**Open options**).
+
+Under **Open in ChatGPT**, choose the editor for that file type.
+
+- For a Jupyter notebook (`.ipynb`), choose **Notebook Editor**.
+- For an R Markdown file (`.Rmd`), choose **R Markdown Editor**.
+
+Grant access to the file if prompted. Codex remembers your choice for
+each file type and uses it for chat links too.
+
 ## Try it
 
-Download a raw example from GitHub and save a copy in a writable project.
-On WSL2, use a Linux project. Open the file in Codex, choose the matching
-editor and grant access to that file.
+Download a raw example from GitHub and save a writable copy in the project
+you have open in Codex. On WSL2, use a Linux project. Open the copy from
+the project's file tree and [choose the editor](#choose-the-default-viewer)
+if needed.
 
 ### Notebook Editor
 
