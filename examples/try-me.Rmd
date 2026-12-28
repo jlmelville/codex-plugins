@@ -5,6 +5,8 @@ output: html_document
 
 The first map is small. The second **map** is large.
 
+Try changing the exponent in $y = x^p$.
+
 ```{r simple-plot}
 plot(1:6, (1:6)^2, type = "b")
 ```

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
-import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -22,6 +22,7 @@ function request(method, params = {}) {
     input: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n',
     encoding: 'utf8',
     timeout: 5000,
+    maxBuffer: 3 * 1024 * 1024,
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
@@ -44,6 +45,12 @@ test('the marketplace starts the editor and serves the file entrypoint', () => {
   assert.deepEqual(page._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
   const script = page.text.match(/<script>([\s\S]*?)<\/script>/)[1];
   assert.ok(script.includes("version: '" + manifest.version + "'"));
+  assert.ok(script.includes(readFileSync(resolve(root, 'vendor/codemirror.js'), 'utf8')));
+  assert.ok(script.includes(readFileSync(resolve(root, 'syntax.js'), 'utf8')));
+  assert.ok(script.includes(readFileSync(resolve(root, 'review.js'), 'utf8')));
+  assert.ok(script.includes(readFileSync(resolve(root, 'find.js'), 'utf8')));
+  assert.doesNotMatch(page.text, /<script[^>]+src=/i);
+  assert.doesNotMatch(page.text, /<form\b/i);
   new Script(script);
 });
 
@@ -100,4 +107,38 @@ test('an open editor finds the new preview script after Codex replaces its direc
   cpSync(root, install, { recursive: true });
   writeFileSync(script, '<html>replacement</html>');
   assert.equal(await preview(2), '<html>replacement</html>');
+});
+
+test('review reads only the selected file from HEAD and leaves staged and local edits alone', t => {
+  const tool = request('tools/list').tools.find(tool => tool.name === 'review_rmd');
+  assert.deepEqual(tool._meta.ui.visibility, ['app']);
+  const dir = mkdtempSync(resolve(tmpdir(), 'rmd-git-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null',
+    '-c', 'commit.gpgsign=false', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    ...args], { cwd: dir, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const sub = resolve(dir, 'some folder');
+  mkdirSync(sub);
+  const path = resolve(sub, '-one $article.Rmd');
+  const call = (file, args = {}) => request('tools/call', {
+    name: tool.name, arguments: args, _meta: { 'openai/resource': { path: file } },
+  });
+  writeFileSync(path, 'Old text.\n');
+  git('add', '--', path);
+  git('commit', '-qm', 'Initial');
+  writeFileSync(path, 'Staged.');
+  git('add', '--', path);
+  writeFileSync(path, 'New draft.');
+  const index = git('write-tree');
+  const result = call(path);
+  assert.deepEqual(result.content, []);
+  assert.deepEqual(result._meta, { original: 'Old text.\n', revision: git('rev-parse', 'HEAD') });
+  assert.equal(readFileSync(path, 'utf8'), 'New draft.');
+  assert.equal(git('write-tree'), index);
+  assert.equal(call(path, { ref: 'HEAD' }).isError, true);
+  assert.equal(call(path, { path }).isError, true);
+  assert.equal(call('relative.Rmd').isError, true);
+  assert.equal(call(resolve(sub, 'missing.Rmd')).isError, true);
+  assert.equal(call(resolve(sub, 'secret.txt')).isError, true);
 });

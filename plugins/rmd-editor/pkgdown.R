@@ -8,10 +8,14 @@ if (!requireNamespace("pkgdown", quietly = TRUE)) {
 preview <- function(file) {
   # Keep output local even if the project normally publishes elsewhere.
   pkg <- pkgdown::as_pkgdown(".", override = list(
+    # The temporary package contains just this article. Ignore the full site index.
+    articles = NULL,
+    template = list("math-rendering" = "mathml"),
     destination = "site", development = list(destination = "dev")
   ))
   article <- file.path("articles", tools::file_path_sans_ext(file))
-  html <- pkgdown::build_article(article, pkg = pkg, new_process = FALSE)
+  html <- pkgdown::build_article(article, pkg = pkg, new_process = FALSE,
+    pandoc_args = args[-c(1, 2)])
   page <- xml2::read_html(html, encoding = "UTF-8", options = "NONET")
   xml2::xml_set_attr(xml2::xml_root(page), "data-rmd-preview", "pkgdown")
 

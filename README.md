@@ -3,10 +3,16 @@
 [**R Markdown Editor**](plugins/rmd-editor/) lets you edit a local `.Rmd`
 file in the Codex desktop app with the rendered document alongside it.
 Save to refresh the preview. Scroll through the source and the preview
-follows along. Double-click a word in the preview to jump back to it in
-the source.
+follows along. Double-click a word in the preview to jump to it in the source.
 
-![R Markdown source on the left and its Quarto preview with a plot on the right](examples/rmd-editor.png)
+![Highlighted R Markdown source beside its Quarto preview with an equation and plot](examples/rmd-editor.png)
+
+- [Review changes](plugins/rmd-editor/README.md#review-changes) against the last
+  Git commit. Fold unchanged text and keep, rewrite or restore each passage.
+- [Find](plugins/rmd-editor/README.md#find-in-the-source) searches the whole
+  draft, including folded sections.
+- The source and Rewrite box [highlight Markdown, R and TeX](plugins/rmd-editor/README.md#syntax-highlighting).
+  Both preview formats display equations offline using MathML.
 
 For a [pkgdown article](plugins/rmd-editor/README.md#which-preview-opens),
 the editor builds just that article with the site's styles. Other documents
@@ -52,11 +58,13 @@ installation in `/Applications/RStudio.app`. On WSL2 use the Linux versions.
 **Only preview projects you trust.** Preview runs R code with your file
 permissions. While the preview is open, each save runs that code again.
 
-1. Choose **Preview**. You should see the plot above.
+1. Choose **Preview**. You should see the equation and plot above.
 2. Double-click the second **map** in the preview. The cursor should land
    just before that word in the source, between the Markdown asterisks.
 3. Change `^2` to `^3` in the plot command. Press **⌘S** or **Ctrl+S**
    and watch the plot change. Wait for **Saved** before closing the tab.
+4. Choose **Review** to see the edit. For a file outside Git, the editor
+   compares your draft with the text from when you opened the tab.
 
 For pkgdown articles, also install pkgdown, xml2, Pandoc and the packages
 used by the article. The [editor guide](plugins/rmd-editor/) covers
@@ -126,10 +134,15 @@ shellcheck -s sh plugins/rmd-editor/*.sh
 ```
 
 The tests start the configured server and check editor registration,
-the UI resource and preview input validation. A test also keeps the
-server open across a simulated reinstall. It runs `cat` in place of the
+the UI resource, Git comparisons, review decisions, undo, Find, syntax
+highlighting and preview input validation. A test keeps the server open
+across a simulated reinstall. It runs `cat` in place of the
 sandbox launcher to check which preview script the child process finds.
 Use the example above to check desktop editing and rendering.
+
+CI also rebuilds the vendored CodeMirror bundle and license notices from
+the lockfile and compares them byte for byte. See the
+[dependency review](tools/codemirror/) to repeat that check locally.
 
 For a local install, run `codex plugin marketplace add "$PWD"` from the
 checkout in a separate Codex profile. Reinstall after editing the source.

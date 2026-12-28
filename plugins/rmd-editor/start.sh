@@ -9,4 +9,7 @@ esac
 
 # Before Node 24.2 the entry file also needs an explicit read grant.
 exec "$runtime" --permission --disable-sigusr1 --allow-child-process \
-  --allow-fs-read=./server.mjs --allow-fs-read=./editor.html ./server.mjs
+  --allow-fs-read=./.codex-plugin/plugin.json \
+  --allow-fs-read=./server.mjs --allow-fs-read=./editor.html \
+  --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
+  --allow-fs-read=./find.js --allow-fs-read=./syntax.js ./server.mjs

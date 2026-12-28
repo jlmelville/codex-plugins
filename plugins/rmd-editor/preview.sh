@@ -39,13 +39,16 @@ if [ -d "$dir/figures" ]; then
   /bin/cp -R "$dir/figures" "$input/"
 fi
 
+# Both renderers pass these preview-only options to their existing Pandoc run.
+set -- --lua-filter "$PWD/math.lua" --include-in-header "$PWD/math.html"
 if [ "$input" != "$work" ]; then
-  Rscript --vanilla ./pkgdown.R "$work" "${src##*/}"
+  Rscript --vanilla ./pkgdown.R "$work" "${src##*/}" "$@"
 else
   if ! command -v "$quarto" >/dev/null 2>&1; then
     echo "Cannot find Quarto on the preview path." >&2
     exit 1
   fi
   cd "$work"
-  "$quarto" render "$work/${src##*/}" --to html --output - --embed-resources --execute-dir "$dir"
+  "$quarto" render "$work/${src##*/}" --to html --output - --embed-resources --execute-dir "$dir" \
+    -M html-math-method:mathml "$@"
 fi

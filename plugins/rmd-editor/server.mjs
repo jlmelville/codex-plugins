@@ -1,11 +1,18 @@
 // Desktop owns file reads and writes. Only the app's preview tool runs the local renderer.
 import { execFile } from 'node:child_process';
-import { isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const html = readFileSync(new URL('./editor.html', import.meta.url), 'utf8');
+const local = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+const { version } = JSON.parse(local('./.codex-plugin/plugin.json'));
+const html = local('./editor.html')
+  .replace('{{version}}', version)
+  .replace('/* vendor */', () => local('./vendor/codemirror.js'))
+  .replace('/* syntax */', () => local('./syntax.js'))
+  .replace('/* review */', () => local('./review.js'))
+  .replace('/* find */', () => local('./find.js'));
 // The desktop registry can refresh before an existing chat's server does.
 // Keep the entrypoint stable and serve the previous address for open tabs.
 const previousUri = 'ui://rmd-editor/source-v2.html';
@@ -42,19 +49,48 @@ const preview = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   _meta: { ui: { visibility: ['app'] } },
 };
+const baseline = {
+  name: 'review_rmd',
+  title: 'Read the last committed version of the open R Markdown file',
+  description: 'Compare against the local Git commit without staging, saving or rendering.',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  _meta: { ui: { visibility: ['app'] } },
+};
 const run = promisify(execFile);
 
 function problem(message) {
   return { result: { isError: true, content: [{ type: 'text', text: message }] } };
 }
 
-async function render(params) {
-  // Desktop injects the file path. The web UI supplies no path, code or flags.
+// App tools operate only on the file identified by Desktop. The frame cannot
+// choose a path, Git revision, renderer flags or command.
+function currentFile(params) {
   const path = params._meta?.['openai/resource']?.path;
-  if (typeof path !== 'string' || !isAbsolute(path) || !/\.rmd$/i.test(path)
-      || Object.keys(params.arguments ?? {}).length) {
-    return problem('Reopen a local .Rmd file in Codex to enable preview.');
+  return typeof path === 'string' && isAbsolute(path) && /\.rmd$/i.test(path)
+    && !path.includes('\0') && !Object.keys(params.arguments ?? {}).length ? path : null;
+}
+
+async function committed(path) {
+  // Read a raw blob. No checkouts, external diff drivers, text conversion,
+  // lazy fetches or inherited Git environment that could redirect the lookup.
+  const git = (...args) => run('/usr/bin/git', ['--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
+    cwd: dirname(path), timeout: 5000, maxBuffer: 4 * 1024 * 1024, encoding: 'buffer',
+    env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
+  });
+  try {
+    const revision = (await git('rev-parse', '--verify', 'HEAD')).stdout.toString().trim();
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision)) throw new Error();
+    const { stdout } = await git('cat-file', 'blob', revision + ':./' + basename(path));
+    const original = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(stdout);
+    if (original.includes('\0')) throw new Error();
+    return { result: { content: [], _meta: { original, revision } } };
+  } catch {
+    return problem('No readable local Git version. Comparing with the text at open.');
   }
+}
+
+async function render(path) {
   // Never retry an isolated render outside its platform's network restrictions.
   const linux = process.platform === 'linux';
   if (!linux && process.platform !== 'darwin') {
@@ -99,13 +135,17 @@ async function reply(method, params) {
         protocolVersion: supported.includes(params.protocolVersion)
           ? params.protocolVersion : supported[0],
         capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'rmd-editor', version: '0.3.2' },
+        serverInfo: { name: 'rmd-editor', version },
       } };
     }
     case 'ping': return { result: {} };
-    case 'tools/list': return { result: { tools: [open, preview] } };
+    case 'tools/list': return { result: { tools: [open, preview, baseline] } };
     case 'tools/call': {
-      if (params.name === preview.name) return render(params);
+      if (params.name === preview.name || params.name === baseline.name) {
+        const path = currentFile(params);
+        if (!path) return problem('Reopen a local .Rmd file in Codex.');
+        return params.name === preview.name ? render(path) : committed(path);
+      }
       const file = params.arguments?.file;
       if (params.name === open.name && typeof file?.name === 'string'
           && /\.rmd$/i.test(file.name) && typeof file.resourceUri === 'string'

@@ -27,6 +27,56 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 - **Hide preview** restores the full editor and stops triggering renders.
   A render already in progress can finish.
 
+## Syntax highlighting
+
+The source and **Rewrite** highlight Markdown, YAML front matter, R chunks,
+inline R and TeX math in `$…$` and `$$…$$`. If a change covers only part of
+an expression, Rewrite uses the surrounding text for highlighting while
+keeping just the changed passage editable. For a deletion it uses the
+original context. Highlighting runs locally as you type. It doesn't run
+R, check syntax or change the saved text.
+
+## Find in the source
+
+Click **Find** and type a word or phrase. A short selection fills in the
+field when you open it. Search ignores case and treats punctuation and
+backslashes literally, so you can search for TeX commands as written.
+Use the arrows or **Enter** and **Shift+Enter** to move between matches.
+Search wraps at either end. **Escape** closes Find and returns you to
+the selected text in the editor.
+
+The count includes unsaved edits and folded lines. With **Changes only**
+checked, visiting a match opens its fold, just like clicking that fold.
+Visited folds stay open for editing. Clear and recheck **Changes only**
+to fold them again. Find skips deleted text shown for review and searches
+only the current source. It never saves or runs R.
+
+## Review changes
+
+Select **Review** to compare the draft with the last committed version
+of the open file. The editor reads the local Git commit once, when you
+first start a review. This includes your own uncommitted edits, staged
+changes and edits by other tools. If Git has no readable version, the
+editor labels the comparison and uses the text from when the tab opened.
+
+**Changes only** folds long stretches of unchanged text. Click a fold to
+expand it or clear the checkbox to read the whole article. Use **Next**
+and **Previous** (F7 and Shift+F7) to move between changes. Nearby edits
+can form a single group. You can edit the source directly at any time.
+
+- **Keep** accepts the draft as it stands, including a deletion.
+- **Rewrite** starts from the proposed wording. For a deletion it opens
+  the removed text so you can put back your own version. **Keep rewrite**
+  applies your edit and marks that change reviewed. **Cancel** leaves
+  the draft and review unchanged.
+- **Restore original** puts back the earlier wording. For an addition
+  this button reads **Remove addition**.
+
+**Undo** reverses an edit or a review decision. Toggle **Review** off
+to hide the marks. Review decisions last for this tab. Reopening compares
+the file with Git again. Reviewing never stages, commits, saves or runs R.
+Use **Save** to write changes to disk.
+
 ## Which preview opens?
 
 For a file directly in `vignettes/articles/` with `DESCRIPTION` and
@@ -39,10 +89,18 @@ The preview supports Bootstrap 5 layouts, code highlighting,
 `pkgdown/extra.css`, local images and second-level section jumps. If the
 site has a light switch, **Auto** follows the system. **Light** and **Dark**
 change the preview instantly and persist for this tab. Site menus, search,
-outgoing links, JavaScript widgets and CDN math rendering are disabled.
+outgoing links and JavaScript widgets are disabled.
 
 Other files use standalone Quarto with document styles and adjacent
 stylesheets. The preview bar names the renderer.
+
+Both previews use Pandoc and the browser's native MathML support to
+typeset inline and display equations offline. Long display equations
+scroll horizontally within the paragraph. Double-click prose around
+an equation to jump to the source. The equation itself stays in the preview.
+Spacing and fonts can differ from a published site using KaTeX or MathJax.
+Unsupported commands may appear as TeX. Preview leaves the document
+and site settings unchanged.
 
 ## Trust and scope
 
@@ -101,14 +159,17 @@ The command should exit successfully without printing anything. If it
 fails, preview stops. If it succeeds, check that the renderer can find
 your tools in `/usr/local/bin`, `/usr/bin`, `/bin` or `/opt/quarto/bin`.
 
-**Two editors appear.** If you previously installed the local prototype,
-save drafts and remove the old copy with `codex plugin remove rmd-editor@james-local`
-on Mac or `codex plugin remove rmd-editor@rmd-local` for the earlier WSL
-bundle. Keep only one copy enabled.
+**Two editors appear.** If you also installed a local prototype, save your
+drafts and remove only the old copy. For R Markdown Review (Prototype)
+run `codex plugin remove rmd-review@james-review`. Earlier local bundles
+used `rmd-editor@james-local` on Mac or `rmd-editor@rmd-local` on WSL.
+Keep `rmd-editor@james-plugins` enabled and restart the app.
 
 ## Local code and dependencies
 
-The plugin has no front-end packages, downloads, CDNs or build steps.
+CodeMirror 6 and its dependencies ship with the plugin. See the
+[MIT notices](vendor/LICENSES.txt) and [dependency review and rebuild guide](../../tools/codemirror/).
+The editor makes no runtime downloads and requires no npm installation.
 On macOS it uses ChatGPT's bundled Node, system tools and RStudio's Quarto.
 WSL2 uses Linux Node, util-linux, system tools and Quarto.
 Both use local R. The article path uses the installed
@@ -116,20 +177,26 @@ pkgdown (tested with 2.2.1), its existing xml2 and knitr
 dependencies, and Pandoc. These installations can change independently.
 
 - `.codex-plugin/plugin.json` registers the plugin. `.mcp.json` runs
-  `start.sh`, which selects Node and grants it read access to `server.mjs`
-  and `editor.html`. Node needs permission to start the renderers. Its
+  `start.sh`, which selects Node and grants it read access to the plugin
+  manifest, `server.mjs` and the local editor files. Node needs permission to
+  start Git and the renderers. Its
   file permissions do not extend to those child processes.
-- `server.mjs` provides the editor and an app-only preview action over
-  stdio. The latter takes no arguments. Desktop supplies the current
-  absolute file path in tool metadata. The HTML result is returned in
-  component metadata. No chat turn is needed to edit, save or preview.
+- `server.mjs` provides the editor and app-only review and preview actions
+  over stdio. Both take no arguments. Desktop supplies the current
+  absolute file path in tool metadata. The Git text or HTML is returned
+  in component metadata. No chat turn is needed to edit, save or preview.
 - `preview.sh` runs through the system shell under the platform's
   network restriction. It accepts the file as a positional parameter, isolates
   the output and cleans up the temporary copy.
 - `pkgdown.R` invokes the single-article builder, embeds the local
   Bootstrap and extra stylesheets and images, and drops scripts and
   external stylesheets.
-- `editor.html` holds all UI code and styles. It displays output
+- `math.lua` adapts multiline equations during the Pandoc run.
+  `math.html` styles boxed equations and keeps wide formulas scrollable.
+- `review.js` manages the comparison and undo history.
+- `find.js` provides the CodeMirror search panel and reveals folded matches.
+- `syntax.js` highlights the source and the editable passage in Rewrite.
+- `editor.html` holds the UI and styles. It displays output
   in a sandboxed local frame with scripts, forms and remote assets blocked.
 
 [Desktop file API](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#file-extension-entrypoint) · [Quarto render](https://quarto.org/docs/cli/render.html)
