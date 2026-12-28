@@ -13,17 +13,22 @@ const { cm, review, finder, findMatches } = runInNewContext(
   ].join('\n')
 );
 
-for (const editor of ['rmd-editor', 'notebook-editor']) {
-  test(editor + ' offline bundle and notices cover the locked dependency tree', () => {
+for (const editor of ['rmd-editor', 'notebook-editor', 'web-editor']) {
+  test(editor + ' offline bundle and notices match its locked dependencies', () => {
     const { packages } = JSON.parse(readFileSync('tools/codemirror/package-lock.json', 'utf8'));
     const vendorDir = 'plugins/' + editor + '/vendor/';
     const vendor = readFileSync(vendorDir + 'codemirror.js', 'utf8');
     const notices = readFileSync(vendorDir + 'LICENSES.txt', 'utf8');
     for (const [dir, pin] of Object.entries(packages)) {
       if (!dir) continue;
-      const label = dir.slice('node_modules/'.length) + '@' + pin.version;
-      assert.ok(vendor.includes('// ' + label + ' '), label);
-      assert.ok(notices.includes(label + '\n'), label);
+      const name = dir.slice('node_modules/'.length);
+      const label = name + '@' + pin.version;
+      const expected =
+        editor === 'web-editor'
+          ? !['@lezer/markdown', '@codemirror/legacy-modes'].includes(name)
+          : name !== '@lezer/html';
+      assert.equal(vendor.includes('// ' + label + ' '), expected, label);
+      assert.equal(notices.includes(label + '\n'), expected, label);
       assert.match(pin.integrity, /^sha512-/);
       assert.equal(pin.license, 'MIT');
       assert.ok(!pin.hasInstallScript);

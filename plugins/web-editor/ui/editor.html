@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'self'"
+    />
+    <title>Web Page Editor</title>
+    <style>
+      /* editor styles */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="label">
+        <strong id="filename">Web Page Editor</strong>
+        <span id="status" role="status">Connecting…</span>
+      </div>
+      <div class="actions">
+        <button type="button" id="find" aria-expanded="false" disabled>
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <circle cx="6.5" cy="6.5" r="4.8" />
+            <path d="m10 10 4.5 4.5" /></svg
+          >Find
+        </button>
+        <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
+          Review
+        </button>
+        <button
+          type="button"
+          id="preview"
+          aria-pressed="false"
+          aria-controls="pane"
+          title="Preview the draft without running page scripts."
+          disabled
+        >
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="14"
+            viewBox="0 0 16 14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+          >
+            <rect x="1" y="1" width="14" height="12" rx="2" />
+            <path d="M8 1v12" /></svg
+          ><span>Preview</span>
+        </button>
+        <button type="button" id="save" disabled><span>Save</span><kbd>⌘S</kbd></button>
+      </div>
+    </header>
+    <div id="reviewBar" hidden>
+      <span id="compare"></span>
+      <label><input type="checkbox" id="compact" checked />Changes only</label>
+      <span id="remaining" role="status"></span>
+      <button type="button" id="previous" title="Previous change (Shift+F7)">Previous</button>
+      <button type="button" id="next" title="Next change (F7)">Next</button>
+      <button type="button" id="undo" title="Undo last edit or decision">Undo</button>
+    </div>
+    <template id="findTemplate">
+      <div id="findBar" role="search" aria-label="Find in source">
+        <input
+          type="text"
+          aria-label="Find in source"
+          placeholder="Find in source"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <div class="actions">
+          <output aria-live="polite"></output>
+          <button
+            type="button"
+            data-prev
+            aria-label="Previous match"
+            title="Previous match (Shift+Enter)"
+          >
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            >
+              <path d="m3 10 5-5 5 5" />
+            </svg>
+          </button>
+          <button type="button" data-next aria-label="Next match" title="Next match (Enter)">
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            >
+              <path d="m3 6 5 5 5-5" />
+            </svg>
+          </button>
+          <button type="button" data-close aria-label="Close Find" title="Close Find (Esc)">
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            >
+              <path d="m4 4 8 8M4 12l8-8" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </template>
+    <dialog id="rewrite" aria-labelledby="rewriteTitle">
+      <strong id="rewriteTitle">Rewrite</strong>
+      <div id="rewriteText"></div>
+      <div class="actions">
+        <button type="button" id="cancelRewrite">Cancel</button>
+        <button type="button" id="applyRewrite">Keep rewrite</button>
+      </div>
+    </dialog>
+    <main>
+      <section id="source" aria-label="HTML source"></section>
+      <section id="pane" aria-label="Preview" hidden>
+        <div class="bar">
+          <span id="progress" role="status">Static preview</span>
+          <label class="size"
+            ><span>Width</span
+            ><select id="width" aria-label="Preview width">
+              <option value="0">Fit</option>
+              <option value="390">Mobile · 390</option>
+              <option value="768">Tablet · 768</option>
+              <option value="1280">Desktop · 1280</option>
+            </select></label
+          >
+          <button type="button" id="refresh" title="Reload local styles, images and fonts">
+            Refresh
+          </button>
+        </div>
+        <div id="viewport">
+          <iframe
+            title="Static web page"
+            sandbox="allow-same-origin"
+            referrerpolicy="no-referrer"
+          ></iframe>
+        </div>
+      </section>
+    </main>
+    <script>
+      /* application */
+    </script>
+  </body>
+</html>

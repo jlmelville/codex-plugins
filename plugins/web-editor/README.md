@@ -1,0 +1,79 @@
+# Web Page Editor
+
+Edit a local `.html` or `.htm` file in the Codex desktop app. The source and a
+static preview sit side by side, or stack in a narrow tab. Preview reflects
+unsaved edits. Only **Save** writes the file.
+
+![HTML source and the rendered spiral diagram in Web Page Editor](../../examples/web-editor.png)
+
+## Open a page
+
+[Install the editor](../../README.md#install) and try
+[the example](../../README.md#web-page-editor-example) in a writable project.
+Open the file from the project tree. In a built-in file tab, click the arrow
+beside **Open** or check **Download**. Under **Open in ChatGPT**, choose
+**Web Page Editor**. Grant access when prompted. Codex remembers the
+viewer separately for each extension. Choose **Built-in** to switch back.
+
+If you see an address bar, you have a browser tab. Clicking a plain local
+file link in chat can use your preferred viewer. On Mac, asking an agent to
+open an HTML path directly can still open the browser. Ask it to open line 1
+to get a source tab with the viewer menu.
+
+## Edit and preview
+
+- Choose **Preview**. Scroll the source or move the caret to follow it in
+  the preview. Double-click a word in the preview to jump to its position
+  in the source. Incomplete tags and HTML entities can make this approximate.
+- Choose **Fit**, **Mobile**, **Tablet** or **Desktop** to check the layout
+  at different widths. Choose **Refresh** to reload assets changed on disk.
+- **Find** searches the draft, including folded text. Use **Enter** and
+  **Shift+Enter** to move between matches. **Escape** returns to the source.
+- **Review** compares the draft with the file in Git HEAD, or with the text
+  at open when Git has no readable copy. **Changes only** folds unchanged
+  lines. Use **F7** and **Shift+F7** to step through changes. Keep, rewrite or
+  restore each passage, including deletions. Undo reverses a review decision.
+  Keeping an edit changes the comparison for this tab. Git stays untouched.
+- Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before
+  closing. If another program changed the file, copy your draft before
+  reopening. Mixed line endings or a missing versioned write grant make the
+  file read-only.
+
+## What the preview shows
+
+Use the editor for authored HTML in trusted projects. It saves the source
+text directly. It does not regenerate a site or publish changes. If a build
+tool generates the page, the next build could overwrite your edits.
+
+The editor parses the draft locally and copies supported markup into a
+script-disabled frame. Local stylesheets, fonts, common images and simple
+inline SVG are supported. Links are inert. Scripts, embeds, JavaScript-driven
+widgets, noscript fallbacks, remote resources, responsive image sources,
+CSS imports and complex CSS URLs are omitted. Check interactive behavior
+in a browser separately.
+
+The helper reads presentation files from the nearest enclosing folder with
+`.git` or `.nojekyll`, falling back to the page's folder. Root-relative paths
+start there. Hidden paths, symbolic links and multiply linked files are
+excluded. The editor requests page resources and then literal CSS URLs,
+each in a batch of up to 128 references and 4 MiB of encoded assets.
+The helper runs with your local file permissions. These path checks assume
+the site is not being changed maliciously while you work.
+
+## Requirements
+
+The browser dependencies and their [MIT notices](vendor/LICENSES.txt) ship
+with the editor. No npm install or local web server is needed. Review uses
+`/usr/bin/git`.
+
+- On **macOS**, the launcher uses Node bundled with `/Applications/ChatGPT.app`
+  and denies network access with `sandbox-exec`.
+- On **Windows with WSL2**, use the Linux agent and Linux Node on its PATH.
+  Node 24 is the development and CI version. The launcher requires
+  `/usr/bin/unshare` from util-linux and permission to create an isolated
+  network namespace. Check this in the same distribution with the command
+  below. It should exit successfully. The launcher stops if isolation fails.
+
+```sh
+/usr/bin/unshare --user --map-current-user --net -- node --version
+```

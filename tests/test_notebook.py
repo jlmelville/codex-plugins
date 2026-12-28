@@ -16,7 +16,7 @@ MANIFEST = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_bytes())
 SERVER = json.loads((PLUGIN / MANIFEST["mcpServers"]).read_bytes())["mcpServers"][ENTRY["name"]]
 COMMAND = [SERVER["command"], *SERVER["args"]]
 if os.environ.get("CI_NETNS") == "1":
-    COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", str(ROOT / "tests/ci_notebook.py")]
+    COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", str(ROOT / "tests/ci_netns.py"), ENTRY["name"]]
 FIXTURE = r"""{
  "metadata":{"source":"leave this alone"},
  "cells":[

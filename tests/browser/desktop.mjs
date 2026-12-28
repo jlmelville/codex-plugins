@@ -1,5 +1,5 @@
 // Exercise the installed protocol and UI. Supply only the desktop's selected
-// file, conditional R Markdown writes and (on hosts without R) rendered HTML.
+// file, conditional text writes and (on hosts without R) rendered HTML.
 import { strict as assert } from 'node:assert';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -9,12 +9,13 @@ import { basename, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 
 function launcher(name) {
-  const root = resolve('plugins', name);
+  const { plugins } = JSON.parse(readFileSync('.agents/plugins/marketplace.json'));
+  const root = resolve(plugins.find((p) => p.name === name).source.path);
   const server = JSON.parse(readFileSync(resolve(root, '.mcp.json'))).mcpServers[name];
   let { command, args } = server;
-  if (process.env.CI_NETNS === '1' && name === 'notebook-editor') {
+  if (process.env.CI_NETNS === '1' && ['notebook-editor', 'web-editor'].includes(name)) {
     command = '/usr/bin/python3';
-    args = ['-I', '-B', '-S', resolve('tests/ci_notebook.py')];
+    args = ['-I', '-B', '-S', resolve('tests/ci_netns.py'), name];
   }
   return spawn(command, args, {
     cwd: resolve(root, server.cwd),
@@ -23,7 +24,7 @@ function launcher(name) {
   });
 }
 
-async function startServer(t, name, path) {
+export async function startServer(t, name, path) {
   const child = launcher(name);
   const messages = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   t.after(async () => {
@@ -45,12 +46,16 @@ async function startServer(t, name, path) {
   }
   const init = await rpc('initialize', { protocolVersion: '2025-11-25' });
   assert.equal(init.serverInfo.name, name);
-  const entry = (await rpc('tools/list')).tools.find((tool) => tool._meta.ui.resourceUri);
+  const { tools } = await rpc('tools/list');
+  const entry = tools.find((tool) => tool._meta.ui.resourceUri);
   const uri = entry._meta.ui.resourceUri;
   const [page] = (await rpc('resources/read', { uri })).contents;
   return {
+    tools,
+    entry,
     html: page.text,
-    call: (params) => rpc('tools/call', { ...params, _meta: { 'openai/resource': { path } } })
+    call: (params, selected = path) =>
+      rpc('tools/call', { ...params, _meta: { 'openai/resource': { path: selected } } })
   };
 }
 
@@ -103,7 +108,7 @@ export async function open(t, page, name, path) {
         return renderFixture(path);
       return plugin.call(params);
     }
-    assert.equal(name, 'rmd-editor');
+    assert.ok(['rmd-editor', 'web-editor'].includes(name));
     return desktopFile(path, file, method, params);
   });
   await page.setContent(

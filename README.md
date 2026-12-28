@@ -1,7 +1,17 @@
 # Codex plugins
 
-Two local editors for writing in the Codex desktop app. [Install either
-or both](#install) and [try an example](#try-it).
+Three local editors for writing in the Codex desktop app. [Install the
+editors you want](#install) and [try an example](#try-it).
+
+## Web Page Editor
+
+[**Web Page Editor**](plugins/web-editor/) puts HTML source beside a live,
+static preview. Edit a paragraph and watch the page update before saving.
+Double-click a word to jump to its source, check the layout at phone or
+desktop width, and review edits against Git. The preview uses local styles,
+images and fonts. Page scripts stay off.
+
+![HTML source beside a styled page with an inline spiral diagram](examples/web-editor.png)
 
 ## Notebook Editor
 
@@ -42,23 +52,25 @@ You need Git and a Codex CLI that supports `codex plugin`. Run the commands
 below in the same environment and Codex profile as the desktop app.
 
 - **macOS** — Notebook Editor uses `/usr/bin/python3`. R Markdown Editor
-  uses the copy of Node bundled with `/Applications/ChatGPT.app`.
+  and Web Page Editor use Node bundled with `/Applications/ChatGPT.app`.
 - **Windows with WSL2** — [Set the desktop agent to WSL](https://learn.chatgpt.com/docs/windows/windows-app#windows-subsystem-for-linux-wsl)
   and restart the app. Changing the terminal alone won't switch the agent.
   Use Linux Git and the Linux Codex CLI in the same distribution.
   Notebook Editor needs system Python 3.9+ and [network namespace support](plugins/notebook-editor/README.md#requirements).
-  R Markdown Editor needs Node 24 on the agent's PATH.
+  R Markdown Editor and Web Page Editor use Linux Node on the agent's PATH.
+  Use Node 24. Web Page Editor also needs [network namespace support](plugins/web-editor/README.md#requirements).
 
 The [marketplace](.agents/plugins/marketplace.json) lists the plugins in
 this repository. The commands below enable automatic updates. If you
 prefer to review changes before installing them, [pin the marketplace
 to a commit](#pin-the-marketplace-to-a-commit) instead.
 
-Add the marketplace once. If you already use one editor, run just the
-`plugin add` command for the other.
+Add the marketplace once. Run only the `plugin add` commands for the
+editors you want.
 
 ```sh
 codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git
+codex plugin add web-editor@james-plugins
 codex plugin add notebook-editor@james-plugins
 codex plugin add rmd-editor@james-plugins
 ```
@@ -75,6 +87,7 @@ beside it (**Open options**).
 
 Under **Open in ChatGPT**, choose the editor for that file type.
 
+- For an HTML page (`.html`, `.htm`), choose **Web Page Editor**.
 - For a Jupyter notebook (`.ipynb`), choose **Notebook Editor**.
 - For an R Markdown file (`.Rmd`), choose **R Markdown Editor**.
 
@@ -87,6 +100,19 @@ Download a raw example from GitHub and save a writable copy in the project
 you have open in Codex. On WSL2, use a Linux project. Open the copy from
 the project's file tree and [choose the editor](#choose-the-default-viewer)
 if needed.
+
+### Web Page Editor example
+
+Open [try-me.html](examples/try-me.html) from the file tree. If an agent
+opens a browser tab, ask it to open line 1 for a source tab with the
+viewer menu. See [opening HTML files](plugins/web-editor/README.md#open-a-page).
+
+1. Choose **Preview** and look for the green spiral with orange dots.
+2. Double-click the second **circle** in the opening paragraph. Type
+   `blue ` before it. The draft preview should change immediately.
+3. Choose **Review** and inspect the insertion. Try **Rewrite** and **Undo**.
+4. Press **⌘S** or **Ctrl+S**, wait for **Saved** and reopen the copy.
+   Only the second occurrence should have changed.
 
 ### Notebook Editor
 
@@ -130,8 +156,8 @@ A pin applies to every plugin from this marketplace in the current Codex
 profile. Set it separately on each machine. Branches and tags can move,
 so use the full 40-character ID (SHA) of a commit you've reviewed.
 The example SHA below [introduced R Markdown Editor 0.3.2](https://github.com/jlmelville/codex-plugins/commit/d2948d0677b3deb22abd7c8bd3d0219a1053ae78)
-and predates Notebook Editor. For Notebook Editor, substitute a reviewed
-commit that includes it and use `notebook-editor@james-plugins`.
+and predates Notebook Editor and Web Page Editor. Substitute a reviewed
+commit that includes your editor and use its install command above.
 
 **New installation.** Add the marketplace with `--ref`, install the editor
 and restart the desktop app. Then [try the example](#try-it).
@@ -170,12 +196,13 @@ These commands respect the pin if you set one.
 
 ```sh
 codex plugin marketplace upgrade james-plugins
+codex plugin add web-editor@james-plugins
 codex plugin add notebook-editor@james-plugins
 codex plugin add rmd-editor@james-plugins
 ```
 
-To uninstall one editor, run `codex plugin remove notebook-editor@james-plugins`
-or `codex plugin remove rmd-editor@james-plugins`. If you
+To uninstall one editor, use its install command with `remove` in place of
+`add`, for example `codex plugin remove web-editor@james-plugins`. If you
 no longer use the marketplace, run `codex plugin marketplace remove james-plugins`.
 
 After a manual update or removal, save any open drafts and restart the app.
@@ -209,32 +236,35 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `npm run format:check` | Check formatting without rewriting files |
 | `npm run lint` | ESLint, editor script dependencies, HTML validation, Stylelint, Ruff and ShellCheck |
 | `npm run metrics` | Inspect dependencies and the most complex functions in each browser UI |
-| `npm run check:vendor` | Rebuild both bundles and license notices in memory and compare them byte for byte |
+| `npm run check:vendor` | Rebuild all bundles and license notices in memory and compare them byte for byte |
 | `npm run test:node` | R Markdown launcher, protocol, review, Find, highlighting and reinstall checks |
 | `npm run test:notebook` | Real notebooks, Git, conditional saves, large outputs, Pandoc and reinstall checks |
-| `npm run test:browser` | Drive both editors in headless Chrome with disposable Git files |
+| `npm run test:browser` | Drive all editors in headless Chrome with disposable Git files and check HTML asset boundaries |
 | `TEST_QUARTO=1 npm run test:browser` | Exercise the full local [Quarto preview](plugins/rmd-editor/) on the trusted example |
 
 ### How the checks work
 
-Each server assembles one offline HTML resource. ESLint checks the browser
-scripts together in template order and reports errors at their source files.
-The graph follows references between those scripts, starting at `app.js`.
+Each server assembles one offline HTML resource. For R Markdown and Notebook
+Editor, ESLint checks the scripts together in template order. The dependency
+graph follows references from `app.js`. For Web Page Editor, it follows
+imports from `server/main.mjs` and local modules loaded from `ui/boot.js`.
 It catches missing files, unused scripts and cycles. It does not infer event
 flow or analyze vendored code. Use the complexity report to investigate
 responsibilities before introducing another layer.
 
 Browser tests use the real servers, Git, CodeMirror and temporary files.
-A small desktop fixture supplies file selection and versioned R Markdown
-writes. The default R Markdown test uses Pandoc on the saved file and adds
+A small desktop fixture supplies file selection and versioned text writes.
+The default R Markdown test uses Pandoc on the saved file and adds
 active markup to test preview isolation. Notebook preview uses the real
-Pandoc pipeline and stored plot. The tests check exact saved bytes, conflicts,
+Pandoc pipeline and stored plot. The HTML tests check repeated words, Windows
+line endings, CSS refresh and inert page content. The tests check exact saved bytes, conflicts,
 network requests and accessibility in the editor. They do not establish
 desktop permissions, full accessibility or pkgdown styling.
 
 CI runs the same checks with privileges dropped inside a Linux network
-namespace. Hosted Linux blocks the nested namespace used by the notebook
-launcher. A test-only launcher verifies isolation before starting Python.
+namespace. Hosted Linux blocks the nested namespace used by Notebook Editor
+and Web Page Editor. A test-only launcher verifies isolation before starting
+either server.
 The runtime launchers remain unchanged by this workaround.
 
 The root lockfile owns developer tools. The [vendor build and review](tools/codemirror/)

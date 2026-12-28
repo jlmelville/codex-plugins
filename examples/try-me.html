@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drawing a spiral</title>
+    <style>
+      body {
+        margin: 0 auto;
+        max-width: 34rem;
+        padding: clamp(1rem, 5vw, 3rem);
+        background: #fcfaf3;
+        color: #102f33;
+        font:
+          1.2rem/1.55 Georgia,
+          serif;
+      }
+      header,
+      figcaption {
+        font:
+          600 0.8rem/1.5 system-ui,
+          sans-serif;
+        color: #216762;
+        letter-spacing: 0.04em;
+      }
+      header {
+        border-bottom: 2px solid;
+        padding-bottom: 0.75rem;
+      }
+      h1 {
+        font-size: clamp(2rem, 8vw, 3.4rem);
+        line-height: 1.08;
+      }
+      figure {
+        margin: 1.5rem 0;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        margin-bottom: 0.65rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>FIELD NOTES &nbsp; / &nbsp; 01</header>
+    <main>
+      <h1>Drawing a spiral</h1>
+      <p>Start with a circle. Now imagine the circle growing as you draw it.</p>
+      <figure>
+        <svg viewBox="0 0 400 230" role="img" aria-label="An outward spiral on a dark green field">
+          <rect width="400" height="230" rx="8" fill="#123b3d" />
+          <g stroke="#568080" stroke-width="1">
+            <line x1="28" y1="121" x2="372" y2="121" />
+            <line x1="194" y1="18" x2="194" y2="212" />
+          </g>
+          <path
+            fill="none"
+            stroke="#a6e5c7"
+            stroke-width="4"
+            stroke-linecap="round"
+            d="M194 121 a8 8 0 0 0 -16 0 a24 24 0 0 0 48 0
+               a40 40 0 0 0 -80 0 a56 56 0 0 0 112 0
+               a72 72 0 0 0 -144 0 a88 88 0 0 0 176 0"
+          />
+          <circle cx="194" cy="121" r="5" fill="#ffb57a" />
+          <circle cx="290" cy="121" r="6" fill="#ffb57a" />
+        </svg>
+        <figcaption>Fig. 1 &nbsp; The orange dots mark the start and finish.</figcaption>
+      </figure>
+      <h2>Try it on paper</h2>
+      <p>
+        Draw a row of equally spaced dots. Join two neighbors with a semicircle above the line.
+        Swing back below the line to the next dot on the other side. Keep alternating, taking in one
+        more dot each time.
+      </p>
+    </main>
+  </body>
+</html>

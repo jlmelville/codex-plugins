@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "web-editor": {
+      "command": "/bin/sh",
+      "args": ["./start.sh"],
+      "cwd": ".",
+      "env": { "NODE_OPTIONS": "", "NODE_PATH": "" }
+    }
+  }
+}

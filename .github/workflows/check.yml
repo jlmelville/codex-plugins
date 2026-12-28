@@ -40,7 +40,7 @@ jobs:
           npm ci --prefix tools/codemirror --ignore-scripts --no-audit --no-fund
       # The hosted kernel blocks nested user namespaces. Isolate the suite
       # once, dropping privileges before running the checkout's commands.
-      - name: Check both editors offline in Chrome
+      - name: Check all editors offline in Chrome
         run: |
           sudo /usr/bin/unshare --net -- /usr/bin/setpriv \
             --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs \

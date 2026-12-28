@@ -3,21 +3,30 @@
 // imports from identifier names. Vendor code is verified separately.
 import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync } from 'node:fs';
-import { Linter } from 'eslint';
+import { dirname, relative, resolve } from 'node:path';
+import { ESLint, Linter } from 'eslint';
 import globals from 'globals';
 import stylelint from 'stylelint';
 import { rules } from '../eslint.config.js';
 
 const read = (file) => readFileSync(file, 'utf8');
 const { plugins } = JSON.parse(read('.agents/plugins/marketplace.json'));
-for (const name of ['host.js', 'review.js']) {
+for (const [target, name] of [
+  ['notebook-editor', 'host.js'],
+  ['notebook-editor', 'review.js'],
+  ['web-editor/shared', 'find.js'],
+  ['web-editor/shared', 'review.js']
+]) {
   assert.equal(
-    read('plugins/notebook-editor/' + name),
+    read('plugins/' + target + '/' + name),
     read('plugins/rmd-editor/' + name),
-    name + ' copies differ'
+    target + '/' + name + ' differs from R Markdown Editor'
   );
 }
-for (const { source } of plugins) check(source.path);
+for (const { name, source } of plugins) {
+  if (name === 'web-editor') await checkModules(source.path);
+  else check(source.path);
+}
 
 // Pandoc needs an HTML header fragment, so the math styles are inline.
 const math = 'plugins/rmd-editor/math.html';
@@ -93,15 +102,62 @@ function check(dir) {
   if (!messages.length) inspect(dir, graph);
 }
 
-function inspect(dir, graph) {
+// The web editor has explicit imports in its server and a static CommonJS
+// registry in the browser. Follow the two entry points and shared protocol.
+async function checkModules(dir) {
+  const graph = new Map();
+  const edges = {
+    create(context) {
+      const file = relative(dir, context.filename);
+      const deps = new Set();
+      graph.set(file, deps);
+      function add(name) {
+        if (name === 'protocol') deps.add('protocol.cjs');
+        if (name?.startsWith('.'))
+          deps.add(relative(dir, resolve(dirname(context.filename), name)));
+      }
+      return {
+        ImportDeclaration(node) {
+          add(node.source.value);
+        },
+        CallExpression(node) {
+          if (
+            node.callee.name === 'require' ||
+            (file === 'ui/boot.js' && node.callee.name === 'load')
+          )
+            add(node.arguments[0]?.value);
+        }
+      };
+    }
+  };
+  const audit = new ESLint({
+    overrideConfig: {
+      plugins: { local: { rules: { edges } } },
+      rules: { 'local/edges': 'error', complexity: ['warn', 0] }
+    }
+  });
+  const results = await audit.lintFiles([dir + '/ui', dir + '/server', dir + '/protocol.cjs']);
+  if (process.argv.includes('--metrics')) {
+    printScores(
+      dir,
+      results.flatMap(({ filePath, messages }) =>
+        complexityScores(messages, (line) => relative(dir, filePath) + ':' + line)
+      )
+    );
+  }
+  inspect(dir, graph, ['server/main.mjs', 'ui/boot.js']);
+}
+
+function inspect(dir, graph, roots = ['app.js']) {
   const seen = new Set();
   function visit(name, path = []) {
     assert(!path.includes(name), 'Dependency cycle ' + [...path, name].join(' → '));
     if (seen.has(name)) return;
+    assert(graph.has(name), 'Missing dependency ' + name);
     seen.add(name);
     for (const other of graph.get(name)) visit(other, [...path, name]);
   }
-  visit('app.js');
+  for (const root of roots) visit(root);
   assert.deepEqual(
     [...graph.keys()].filter((name) => !seen.has(name)),
     [],
@@ -110,30 +166,40 @@ function inspect(dir, graph) {
   console.log(
     dir,
     graph.size,
-    'UI scripts, no cycles or unreachable scripts, largest fan-out',
+    'scripts, no cycles or unreachable scripts, largest fan-out',
     Math.max(...Array.from(graph.values(), (s) => s.size))
   );
 }
 
 // Ask the same rule used by lint for all scores, including small functions.
 function measure(dir, script, fileAt) {
-  const scores = new Linter()
-    .verify(
-      script,
-      {
-        languageOptions: { sourceType: 'script' },
-        rules: { complexity: ['warn', 0] }
-      },
-      { allowInlineConfig: false }
-    )
+  const messages = new Linter().verify(
+    script,
+    {
+      languageOptions: { sourceType: 'script' },
+      rules: { complexity: ['warn', 0] }
+    },
+    { allowInlineConfig: false }
+  );
+  printScores(
+    dir,
+    complexityScores(messages, (line) => {
+      const file = fileAt(line);
+      return file.name + ':' + (line - file.lines);
+    })
+  );
+}
+
+function complexityScores(messages, location) {
+  return messages
     .filter((m) => m.ruleId === 'complexity')
-    .map((m) => {
-      const file = fileAt(m.line);
-      return {
-        score: Number(m.message.match(/complexity of (\d+)/)[1]),
-        name: file.name + ':' + (m.line - file.lines)
-      };
-    });
+    .map((m) => ({
+      score: Number(m.message.match(/complexity of (\d+)/)[1]),
+      name: location(m.line)
+    }));
+}
+
+function printScores(dir, scores) {
   scores.sort((a, b) => b.score - a.score);
   console.log(
     dir,

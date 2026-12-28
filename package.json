@@ -8,7 +8,7 @@
   "scripts": {
     "format": "prettier --write . && ruff format plugins tests && air format plugins/rmd-editor/pkgdown.R && shfmt -i 2 -ci -w plugins/*/*.sh",
     "format:check": "prettier --check . && ruff format --check plugins tests && air format plugins/rmd-editor/pkgdown.R --check && shfmt -i 2 -ci -d plugins/*/*.sh",
-    "lint": "eslint . && node tools/check-ui.mjs && html-validate plugins/*/editor.html && stylelint 'plugins/*/*.css' && ruff check plugins tests && shellcheck -s sh plugins/*/*.sh",
+    "lint": "eslint . && node tools/check-ui.mjs && html-validate 'plugins/**/editor.html' examples/try-me.html && stylelint 'plugins/**/editor.css' && ruff check plugins tests && shellcheck -s sh plugins/*/*.sh",
     "check:vendor": "node tools/codemirror/vendor.mjs --check",
     "test:node": "node --test tests/*.test.mjs",
     "test:notebook": "/usr/bin/python3 -I -B -S tests/test_notebook.py",

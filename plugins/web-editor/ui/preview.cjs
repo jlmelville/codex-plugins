@@ -1,0 +1,114 @@
+const { project } = require('./projection.cjs');
+const { resources } = require('./resources.cjs');
+const { navigation } = require('./navigation.cjs');
+
+const frameShell = `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+</head><body></body></html>`;
+
+function resize(frame, viewport, width) {
+  const available = viewport.clientWidth;
+  if (!available) return;
+  const target = Number(width.value) || available;
+  const scale = Math.min(1, available / target);
+  frame.style.width = target + 'px';
+  frame.style.height = Math.ceil(viewport.clientHeight / scale) + 'px';
+  frame.style.transform = 'scale(' + scale + ')';
+  frame.style.left = Math.max(0, (available - target) / 2) + 'px';
+}
+function display(page, doc) {
+  const top = page.scrollingElement.scrollTop;
+  for (const attr of [...page.documentElement.attributes])
+    page.documentElement.removeAttribute(attr.name);
+  for (const attr of doc.documentElement.attributes)
+    page.documentElement.setAttribute(attr.name, attr.value);
+  page.head.querySelectorAll('style').forEach((el) => el.remove());
+  page.head.append(...doc.head.querySelectorAll('style'));
+  page.body.replaceWith(doc.body);
+  page.scrollingElement.scrollTop = top;
+}
+
+function bindControls(pane, button, frame, onResize, onToggle) {
+  const viewport = pane.querySelector('#viewport');
+  const width = pane.querySelector('#width');
+  function size() {
+    resize(frame, viewport, width);
+    if (!pane.hidden) onResize();
+  }
+  function toggle() {
+    pane.hidden = !pane.hidden;
+    button.setAttribute('aria-pressed', String(!pane.hidden));
+    button.querySelector('span').textContent = pane.hidden ? 'Preview' : 'Hide preview';
+    size();
+    onToggle();
+  }
+
+  button.onclick = toggle;
+  button.disabled = false;
+  width.onchange = size;
+  new ResizeObserver(size).observe(viewport);
+}
+
+function mountPreview(editor, host) {
+  const pane = document.querySelector('#pane'),
+    button = document.querySelector('#preview');
+  const frame = pane.querySelector('iframe');
+  const progress = pane.querySelector('#progress');
+  const loader = resources(host);
+  let gen = 0,
+    timer,
+    page,
+    nav;
+  function message(text, warn = false) {
+    progress.textContent = text;
+    progress.classList.toggle('warn', warn);
+  }
+  async function paint(id) {
+    const state = editor.state;
+    try {
+      const projection = project(state);
+      const missing = await loader.hydrate(projection);
+      if (id !== gen || state.doc !== editor.state.doc) return;
+      display(page, projection.doc);
+      nav.bind(state.doc, projection.runs);
+      message(
+        missing ? 'Static · ' + missing + ' missing assets' : 'Live · scripts off',
+        !!missing
+      );
+    } catch (error) {
+      if (id === gen) message('Preview failed. Try Refresh.', true);
+      console.error(error);
+    }
+  }
+  function schedule(wait = 0) {
+    clearTimeout(timer);
+    const id = ++gen;
+    if (!page || pane.hidden) return;
+    message('Updating…');
+    timer = setTimeout(() => paint(id), wait);
+  }
+  function ready() {
+    page = frame.contentDocument;
+    if (!page) return message('Preview frame unavailable.', true);
+    page.addEventListener('click', (event) => event.preventDefault());
+    nav = navigation(editor, page);
+    schedule();
+  }
+  frame.onload = ready;
+  frame.srcdoc = frameShell;
+  bindControls(pane, button, frame, () => nav?.schedule(true), schedule);
+  pane.querySelector('#refresh').onclick = () => {
+    loader.clear();
+    schedule();
+  };
+
+  editor.scrollDOM.addEventListener('scroll', () => {
+    if (!pane.hidden) nav?.schedule();
+  });
+  return (change) => {
+    if (pane.hidden) return;
+    if (change.docChanged) schedule(160);
+    else if (change.selectionSet) nav?.schedule(true);
+  };
+}
+module.exports = { mountPreview };

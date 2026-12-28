@@ -1,7 +1,8 @@
-# CodeMirror for both editors
+# CodeMirror for the editors
 
 Each installed plugin includes a readable browser bundle and MIT notices.
-See [R Markdown Editor](../../plugins/rmd-editor/vendor/) and
+See [Web Page Editor](../../plugins/web-editor/vendor/),
+[R Markdown Editor](../../plugins/rmd-editor/vendor/) and
 [Notebook Editor](../../plugins/notebook-editor/vendor/). There is no install step on
 the user's machine. Only maintainers rebuilding or checking the bundle need npm.
 
@@ -97,3 +98,20 @@ The tokenizer uses local parser state and string matching to highlight
 Python in code cells, Markdown fences and rewrites. It never executes
 Python. The source review found no network, file or storage access.
 Both bundles reproduced offline with the existing 16 packages and notices.
+
+## Web Page Editor, 2026-12-28
+
+The only new dependency is `@lezer/html` 1.3.14 (MIT, Marijn Haverbeke).
+Its CommonJS entry point has SHA-256
+`b6ec59482de84ec81e974619ca30e0074d5d52b0246a5d80e08ef4d900a800c9`.
+The HTML grammar handles incomplete tags and supplies the source spans
+used by highlighting, preview and word navigation. It imports the existing
+Lezer LR, common and highlight packages. A targeted review of the parser
+found no network, storage or dynamic code execution. Page scripts are
+excluded separately by the editor's preview code.
+
+The combined lock preserves all previous versions and integrity pins.
+npm verified 17 registry signatures and reported no known vulnerabilities
+at review time. The HTML bundle contains 15 packages, omitting the Markdown
+parser and legacy modes. Neither other editor includes the HTML parser.
+Their existing bundles and licence notices reproduced byte for byte.
