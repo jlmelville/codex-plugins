@@ -182,8 +182,11 @@ highlighting and preview input validation. A test keeps the server open
 across a simulated reinstall. It runs `cat` in place of the
 sandbox launcher to check which preview script the child process finds.
 The notebook tests exercise Markdown-only saves, conflicts, Git comparison,
-large outputs and a real Pandoc preview across a reinstall. Use the
-examples above to check desktop editing and rendering.
+large outputs and a real Pandoc preview across a reinstall. Locally they
+use the installed launch command. GitHub's Ubuntu runner blocks unprivileged
+user namespaces, so CI isolates the whole suite in one network namespace
+and runs the Python server as the runner user. Use the examples above to
+check desktop editing and rendering.
 
 CI also rebuilds both vendored CodeMirror bundles and license notices from
 the lockfile and compares them byte for byte. See the

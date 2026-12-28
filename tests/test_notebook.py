@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -13,6 +14,7 @@ ENTRY = next(p for p in CATALOG["plugins"] if p["name"] == "notebook-editor")
 PLUGIN = ROOT / ENTRY["source"]["path"]
 MANIFEST = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_bytes())
 SERVER = json.loads((PLUGIN / MANIFEST["mcpServers"]).read_bytes())["mcpServers"][ENTRY["name"]]
+COMMAND = [SERVER["command"], *SERVER["args"]]
 FIXTURE = r'''{
  "metadata":{"source":"leave this alone"},
  "cells":[
@@ -40,8 +42,7 @@ class TestNotebook(unittest.TestCase):
         self.file.chmod(0o640)
         self.install = self.file.parent / "plugin"
         shutil.copytree(PLUGIN, self.install)
-        self.process = subprocess.Popen([SERVER["command"], *SERVER["args"]],
-                                        cwd=self.install / SERVER["cwd"], text=True,
+        self.process = subprocess.Popen(COMMAND, cwd=self.install / SERVER["cwd"], text=True,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.addCleanup(self.close)
         self.info = self.rpc("initialize", {})["serverInfo"]
@@ -277,4 +278,13 @@ class TestNotebook(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    if "--ci-netns" in sys.argv:
+        # The workflow isolates the suite before Python starts. Check that
+        # constraint before launching the same server directly inside it.
+        import os
+        import socket
+        if os.geteuid() == 0 or {name for _, name in socket.if_nameindex()} != {"lo"}:
+            sys.exit("CI must run unprivileged in a loopback-only network namespace.")
+        sys.argv.remove("--ci-netns")
+        COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", "./server.py"]
     unittest.main()
