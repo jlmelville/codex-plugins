@@ -1,0 +1,29 @@
+{
+  "name": "codex-plugins-checks",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.8.0"
+  },
+  "scripts": {
+    "format": "prettier --write . && ruff format plugins tests && air format plugins/rmd-editor/pkgdown.R && shfmt -i 2 -ci -w plugins/*/*.sh",
+    "format:check": "prettier --check . && ruff format --check plugins tests && air format plugins/rmd-editor/pkgdown.R --check && shfmt -i 2 -ci -d plugins/*/*.sh",
+    "lint": "eslint . && node tools/check-ui.mjs && html-validate plugins/*/editor.html && stylelint 'plugins/*/*.css' && ruff check plugins tests && shellcheck -s sh plugins/*/*.sh",
+    "check:vendor": "node tools/codemirror/vendor.mjs --check",
+    "test:node": "node --test tests/*.test.mjs",
+    "test:notebook": "/usr/bin/python3 -I -B -S tests/test_notebook.py",
+    "test:browser": "node --test tests/browser/*.test.mjs",
+    "check": "npm run format:check && npm run lint && npm run check:vendor && npm run test:node && npm run test:notebook && npm run test:browser",
+    "metrics": "node tools/check-ui.mjs --metrics"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "axe-core": "4.14.1",
+    "eslint": "10.16.0",
+    "globals": "16.5.0",
+    "html-validate": "11.24.0",
+    "playwright": "1.65.1",
+    "prettier": "3.10.1",
+    "stylelint": "16.26.1"
+  }
+}

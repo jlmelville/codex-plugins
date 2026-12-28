@@ -4,42 +4,45 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  editor:
+  minimum-node:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: ['24.0.0', '24']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
-      - run: shellcheck -s sh plugins/*/*.sh
-      - name: Verify vendored CodeMirror and license notices
-        if: matrix.node == '24'
-        working-directory: tools/codemirror
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          node vendor.mjs --check
+          node-version: '24.0.0'
       - run: node --test tests/*.test.mjs
 
-  notebook:
+  editors:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Pandoc for the notebook preview
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install development tools and locked vendor inputs
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends pandoc
-      # Hosted Ubuntu denies the WSL launcher's unprivileged UID mapping.
-      # Isolate the whole suite, dropping privileges before running any repo code.
-      - name: Run notebook tests without network access
+          sudo apt-get install -y --no-install-recommends pandoc shfmt
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install -q --only-binary=:all: -r tools/requirements-check.txt
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix tools/codemirror --ignore-scripts --no-audit --no-fund
+      # The hosted kernel blocks nested user namespaces. Isolate the suite
+      # once, dropping privileges before running the checkout's commands.
+      - name: Check both editors offline in Chrome
         run: |
           sudo /usr/bin/unshare --net -- /usr/bin/setpriv \
             --reuid="$(id -u)" --regid="$(id -g)" --init-groups --no-new-privs \
-            /usr/bin/python3 -I -B -S tests/test_notebook.py --ci-netns -v
+            /usr/bin/env HOME="$HOME" PATH="$RUNNER_TEMP/tools/bin:$PATH" CI_NETNS=1 \
+            npm run check

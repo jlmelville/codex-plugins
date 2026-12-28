@@ -1,529 +1,207 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
-<title>Notebook Editor</title>
-<style>
-  :root {
-    color-scheme: light dark;
-    --ink: light-dark(#1e282c, #e7eeed);
-    --gray: light-dark(#616e72, #aebbbb);
-    --line: light-dark(#dfe5e5, #3b4244);
-    --accent: light-dark(#08695a, #8ee2cd);
-    --tint: light-dark(#e6f4ef, #203e36);
-    --surface: light-dark(#f6f8f8, #212425);
-    --warn: light-dark(#934412, #ffbf8a);
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: Canvas;
-    color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
-  header, nav, .identity, label, button { display: flex; align-items: center; gap: 9px; }
-  header, nav { flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-  .identity { flex: 1 1 120px; min-width: 0; }
-  .identity svg { color: var(--accent); flex-shrink: 0; }
-  #name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 610; }
-  #status { font-size: 13px; color: var(--accent); }
-  .pending #status, #alert { color: var(--warn); }
-  #alert { padding: 9px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  button, select { color: inherit; font: inherit; cursor: pointer; border: 1px solid var(--line);
-    border-radius: 7px; background: Canvas; padding: 6px 10px; }
-  button:disabled { opacity: .5; cursor: default; }
-  button:focus-visible, select:focus-visible, input:focus-visible {
-    outline: 2px solid var(--accent); outline-offset: 2px; }
-  #save { background: var(--accent); color: Canvas; font-weight: 600; border-color: transparent; }
-  #save:enabled:hover { filter: brightness(1.1); }
-  kbd { font: 12px system-ui, sans-serif; opacity: .85; }
-  nav { font-size: 13px; color: var(--gray); padding-block: 7px; }
-  #jump { color: var(--ink); max-width: min(39vw, 21rem); padding: 4px 7px; }
-  #summary { margin-right: auto; }
-  label { gap: 5px; cursor: pointer; }
-  input { accent-color: var(--accent); }
-  #workspace { display: flex; flex: 1; min-height: 0; }
-  main, #pane { flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; overflow-anchor: none; }
-  main { padding: 6px 14px 30vh; }
-  #preview[aria-pressed=true] { background: var(--tint); color: var(--accent); border-color: var(--accent); }
-  #previewInfo { font-size: 12px; color: var(--accent); }
-  #pane { padding: 0 22px 30vh; border-left: 1px solid var(--line); }
-  #previewError { position: sticky; top: 0; padding: 10px 0; color: var(--warn); background: Canvas; }
-  #rendered { margin: auto; max-width: 70ch; font: 16px/1.58 system-ui, sans-serif;
-    overflow-wrap: anywhere; }
-  #rendered :is(p, ul, ol, pre, figure, blockquote) { margin: 1em 0; }
-  #rendered h1, #rendered h2, #rendered h3 { font-weight: 630; line-height: 1.23;
-    letter-spacing: -.02em; margin: 1.25em 0 .6em; }
-  #rendered h1 { font-size: 1.72em; margin-top: .78em; }
-  #rendered h2 { font-size: 1.36em; border-bottom: 1px solid var(--line); padding-bottom: .28em; }
-  #rendered a { color: light-dark(#215d97, #96ceff); text-decoration: underline; text-underline-offset: 2px; }
-  #rendered code { color: light-dark(#79388d, #e1a9f0); background: var(--surface);
-    border-radius: 4px; padding: .08em .22em; font-size: .9em; }
-  #rendered blockquote { border-left: 3px solid var(--line); padding-left: 1em; color: var(--gray); }
-  #rendered table, #rendered .equation { display: block; overflow-x: auto; max-width: 100%; }
-  #rendered th, #rendered td { padding: .3em .55em; border-bottom: 1px solid var(--line); }
-  #rendered math { font-size: 1.09em; }
-  #rendered math[display=block] { min-width: max-content; padding-block: .35em; }
-  #rendered mtd[columnalign=right] { text-align: right; padding-right: 0; }
-  #rendered mtd[columnalign=left] { text-align: left; padding-left: 0; }
-  #rendered mtr + mtr mtd { padding-top: .5em; }
-  #rendered menclose[notation=box] { border: 1px solid; padding: .25em; }
-  #rendered .plot { display: block; margin: 0 auto; max-width: 100%; cursor: zoom-in;
-    background: white; padding: 0; border: 0; border-radius: 3px; overflow: hidden; }
-  .plot img { display: block; max-width: 100%; height: auto; }
-  #rendered summary { padding-inline: 0; }
-  #zoom { padding: 0; border: none; background: white; width: 94vw; max-height: 94vh; overflow: auto; }
-  #zoom::backdrop { background: rgb(0 0 0 / .55); }
-  #zoom img { display: block; width: 100%; height: auto; cursor: zoom-out; }
-  .split article { grid-template-columns: 38px 1fr; }
-  .split article .number { margin-right: 6px; }
-  .split .cell { padding-left: 4px; }
-  .split main { padding-inline: 6px; }
-  .split .cm-editor .cm-scroller { font-size: 14px; }
-  #cells { margin: 0 auto; max-width: 830px; }
-  article, details { border-bottom: 1px solid var(--line); }
-  article { display: grid; grid-template-columns: 48px 1fr; padding: 14px 0; }
-  article:focus-within { border-color: var(--accent); }
-  .number { font: 12px/22px ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
-    color: var(--gray); padding: 0 6px; user-select: none; }
-  article .number { justify-self: end; height: 23px; margin: 3px 11px 0 0; border-radius: 5px; }
-  article:focus-within .number { color: var(--accent); background: var(--tint); }
-  article.changed .number { color: Canvas; background: var(--accent); }
-  .cell { min-width: 0; padding-left: 10px; border-left: 2px solid transparent; }
-  article:focus-within .cell { border-left-color: var(--accent); }
-  .cm-editor .cm-scroller { font: 15px/1.65 ui-monospace, Menlo, monospace; }
-  .cm-editor .cm-content { padding: 2px 0; caret-color: var(--accent); }
-  .cm-editor.cm-focused { outline: none; }
-  .cm-editor .cm-placeholder { font-style: italic; color: var(--gray); }
-  .locked { grid-column: 2; font-size: 12px; color: var(--gray); margin: 1px 16px; }
-  details { font-size: 13px; color: var(--gray); }
-  summary { padding: 8px 10px; cursor: pointer; }
-  pre { margin: 0 0 10px 48px; padding: 10px 15px; white-space: pre-wrap; overflow-wrap: anywhere;
-    background: var(--surface); color: var(--ink); border-radius: 6px; font: 13px/1.6 ui-monospace, Menlo, monospace; }
-  #empty { padding: 32px 12px; color: var(--gray); text-align: center; }
-  .tok-heading { font-weight: 700; color: light-dark(#164987, #a9ceff); }
-  .tok-strong { font-weight: 700; }
-  .tok-emphasis, .tok-comment { font-style: italic; }
-  .tok-strike { text-decoration: line-through; }
-  .tok-link, .tok-url { color: light-dark(#185e98, #94cfff); }
-  .tok-url { text-decoration: underline; text-underline-offset: 2px; }
-  .tok-mark, .tok-comment { color: light-dark(#536179, #b4bfd2); }
-  .tok-code, .tok-string { color: light-dark(#09645e, #85dfd3); }
-  .tok-keyword { color: light-dark(#863169, #ffa9d5); font-weight: 600; }
-  .tok-function { color: light-dark(#6835a8, #d2afff); }
-  .tok-name { color: light-dark(#174f92, #9accff); }
-  .tok-value { color: light-dark(#96400d, #ffb580); }
-  .tok-operator { color: light-dark(#804078, #efb3e4); }
-  @media (max-width: 900px) {
-    #pane { padding-inline: 14px; }
-    #rendered { font-size: 15px; }
-    .split #summary { display: none; }
-    #previewInfo { margin-right: auto; }
-  }
-  @media (max-width: 620px) {
-    .cm-editor .cm-scroller, .split .cm-editor .cm-scroller { font-size: 13px; }
-    #workspace { flex-direction: column; }
-    #pane { border-left: none; border-top: 2px solid var(--line); padding-bottom: 15vh; }
-    .split main { padding-bottom: 15vh; }
-    .identity { flex-basis: 80px; }
-    #preview svg { display: none; }
-    header, nav { padding: 8px 10px; }
-    main { padding-inline: 5px; }
-    article { grid-template-columns: 37px 1fr; }
-    article .number { margin-right: 4px; padding-inline: 4px; }
-    .cell { padding-left: 4px; }
-    #jump { max-width: 31vw; }
-    kbd { display: none; }
-    pre { margin-left: 32px; }
-  }
-  @media (max-width: 400px) {
-    #summary { display: none; }
-    label { margin-left: auto; }
-    #jump { max-width: 48vw; }
-    .identity svg { display: none; }
-  }
-  #findBar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 10px;
-    font: 13px/1.45 system-ui, sans-serif; }
-  #query { flex: 1 1 8em; min-width: 5em; border: 1px solid var(--line);
-    background: Canvas; color: CanvasText; border-radius: 6px; padding: 5px 8px; font: inherit; }
-  #findBar input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  #findBar .actions { gap: 4px; }
-  #findBar output { padding-inline: 4px; color: var(--gray); font-variant-numeric: tabular-nums; }
-  #findBar button { display: grid; place-items: center; padding: 6px; border-color: transparent; }
-  #findBar button:hover:enabled { border-color: var(--line); }
-  #cells .cm-searchMatch { background: light-dark(#ffedac, #634f12); color: CanvasText; }
-  #cells .cm-searchMatch span { color: inherit; }
-  #cells .cm-searchMatch .cm-changedText { background: transparent; color: inherit; }
-  #cells .cm-searchMatch-selected { background: light-dark(#ffcc58, #8e5110);
-    outline: 1px solid light-dark(#92540a, #ffca78); border-radius: 2px; }
-  #reviewBar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
-    padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
-  #reviewBar button, #cells .cm-chunkButtons button { font: 500 13px/1.45 system-ui, sans-serif;
-    color: CanvasText; background: Canvas; border: 1px solid var(--line);
-    margin: 0; padding: 3px 9px; border-radius: 6px; }
-  #reviewBar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
-  #reviewBar input { accent-color: var(--accent); margin: 0; }
-  #compare { color: var(--gray); margin-right: auto; }
-  #remaining { font-variant-numeric: tabular-nums; }
-  #cells .cm-chunkButtons { position: static; display: flex; flex-wrap: wrap; align-items: center;
-    gap: 6px; padding: 8px 0 6px; background: Canvas; }
-  #cells .cm-chunkButtons > span { display: contents; }
-  #cells .cm-chunkButtons small { font: 12px/1.5 system-ui, sans-serif; margin-right: 4px; }
-  #cells .cm-chunkButtons button[data-action=keep] { color: var(--accent); }
-  #cells del.cm-deletedText { margin-inline-end: .25em; }
-  #cells .cm-chunkButtons button:hover, #reviewBar button:hover:enabled { border-color: var(--accent); }
-  #cells .cm-deletedChunk { padding: 0 4px; background: none; }
-  #cells .cm-deletedLine { background: light-dark(#fff3f1, #3b2929); }
-  #cells .cm-deletedText { color: light-dark(#8e322d, #ffc1bc); text-decoration: line-through;
-    background: light-dark(#ffded9, #562d30); }
-  #cells .cm-changedLine, #cells .cm-inlineChangedLine { background: light-dark(#f1faf6, #1b302c); }
-  #cells .cm-changedText { background: light-dark(#d2f0e4, #174d43);
-    text-decoration: underline; text-underline-offset: 3px; }
-  #cells .cm-changedLine { box-shadow: inset 2px 0 var(--accent); }
-  #cells .cm-changedLine .cm-changedText { text-decoration: none; }
-  #cells .cm-collapsedLines { margin: 0; background: color-mix(in srgb, var(--accent) 6%, Canvas);
-    color: var(--accent); text-align: center; font: 500 13px/1.5 system-ui, sans-serif; }
-  #rewrite { width: min(640px, 94vw); color: CanvasText; background: Canvas; border: 1px solid var(--line);
-    border-radius: 12px; padding: 16px; }
-  #rewrite::backdrop { background: rgb(0 0 0 / .25); }
-  #rewriteText { width: 100%; height: min(42vh, 23rem); min-height: 5rem; margin: 12px 0;
-    overflow: hidden; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
-  #rewriteText .cm-content { padding: 10px 6px; }
-  #rewrite .actions { justify-content: flex-end; }
-  #applyRewrite { background: var(--accent); color: Canvas; }
-
-  .actions { display: flex; align-items: center; gap: 8px; }
-  #findBar { border-bottom: 1px solid var(--line); }
-  #find[aria-expanded=true], #review[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
-  #findBar .case { gap: 3px; }
-  #findBar output { min-width: 5em; text-align: center; }
-  #reviewBar button, #findBar button { align-self: center; }
-  #cells .fold { color: var(--accent); background: var(--surface); width: 100%;
-    font-size: 13px; justify-content: center; margin: 6px 0; }
-  #cells .fold:hover { background: var(--tint); border-color: var(--accent); }
-  #cells .cm-chunkButtons button { padding: 3px 7px; font-size: 12px; }
-  #cells .cm-deletedChunk { white-space: pre-wrap; overflow-wrap: anywhere; }
-  #cells .cm-collapsedLines { cursor: pointer; }
-  #rewrite .cm-editor { height: 100%; }
-  #rewrite .cm-scroller { overflow: auto; }
-  #rewriteText:focus-within { border-color: var(--accent); }
-  #rewriteOriginal, #structural { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px;
-    background: var(--surface); color: var(--gray); padding: 10px 14px; overflow: auto; max-height: 20vh; }
-  #rewriteOriginal { border-radius: 5px; margin-top: 10px; }
-  #rewrite small { margin-right: auto; color: var(--gray); }
-  #structural { border-bottom: 1px solid var(--line); }
-  #structural button { margin: 5px 0; padding: 3px 6px; font-size: 12px; }
-  #structural pre { margin: 4px 0 8px; background: Canvas; }
-  #theme, #refresh { padding: 3px 6px; font-size: 12px; }
-  #pane { background: Canvas; color: var(--ink); }
-  .split #jump { max-width: min(30vw, 21rem); }
-  .split .identity { min-width: 0; }
-  #cells .new-cell { color: var(--accent); font-size: 12px; grid-column: 2; padding-left: 8px; }
-  body:not(.reviewing) .new-cell { display: none; }
-  #rendered :is(p,li,h1,h2,h3,h4,h5,h6) { cursor: text; }
-  #cells pre { tab-size: 4; }
-  @media (max-width: 1000px) { .split #summary { display: none; } .split #previewInfo { margin-right: auto; } }
-  @media (max-width: 760px) {
-    header, nav, #reviewBar { gap: 5px; padding: 6px 9px; }
-    header button { padding: 5px 8px; }
-    #find svg, #preview svg, kbd { display: none; }
-    .split #jump { max-width: 26vw; }
-    #findBar { gap: 4px; }
-    #findBar .actions { gap: 2px; }
-    #findBar button { padding: 4px; }
-    #compare { font-size: 12px; }
-    #remaining { margin-left: auto; }
-  }
-  @media (max-width: 510px) {
-    header { display: grid; grid-template-columns: auto auto 1fr auto; }
-    .identity { grid-column: 1 / 4; }
-    #status { justify-self: end; white-space: nowrap; }
-    header button { justify-content: center; }
-    #reviewBar { gap: 4px 8px; }
-    #reviewBar .actions { gap: 4px; }
-    #query { flex-basis: 75px; }
-    #findBar label { margin-left: 0; }
-    #rewrite small { display: none; }
-    .split #previewInfo { order: 5; }
-  }
-</style>
-</head>
-<body>
-<header>
-  <div class="identity">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4M3 12h4M3 17h4M11 8h5M11 12h4"/>
-    </svg>
-    <span id="name">Notebook Editor</span>
-  </div>
-  <span id="status" role="status">Opening…</span>
-    <button id="find" aria-controls="findBar" aria-expanded="false" disabled><svg aria-hidden="true" width="15" height="15"
-      viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-      <circle cx="6.5" cy="6.5" r="4.8"/><path d="m10 10 4.5 4.5"/></svg>Find</button>
-    <button id="review" aria-pressed="false" aria-controls="reviewBar" disabled>Review</button>
-  <button id="preview" aria-pressed="false" aria-controls="pane" disabled>
-    <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true">
-      <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M10 3v14"/>
-    </svg><span>Preview</span>
-  </button>
-  <button id="save" disabled>Save <kbd>⌘S</kbd></button>
-</header>
-<nav hidden aria-label="Notebook">
-  <select id="jump" aria-label="Jump to Markdown cell"><option value="">Jump to cell…</option></select>
-  <span id="summary"></span>
-  <span id="previewInfo" hidden></span>
-  <select id="theme" hidden aria-label="Preview theme" title="Preview theme">
-    <option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option>
-  </select>
-  <button id="refresh" hidden title="Refresh the preview from this draft">Refresh</button>
-  <label title="Show code and raw cells as read-only text"><input type="checkbox" id="context"> Show code</label>
-</nav>
-<div id="reviewBar" hidden>
-  <span id="compare"></span>
-  <button id="structure" aria-controls="structural" aria-expanded="false" hidden></button>
-  <label><input type="checkbox" id="compact" checked>Changes only</label>
-  <span id="remaining" role="status"></span>
-  <div class="actions">
-    <button id="previous" title="Previous change (Shift+F7)">Previous</button>
-    <button id="next" title="Next change (F7)">Next</button>
-    <button id="undo" title="Undo last edit or decision">Undo</button>
-  </div>
-</div>
-
-  <div id="findBar" hidden role="search" aria-label="Find in Markdown">
-    <input type="text" id="query" aria-label="Find in Markdown" placeholder="Find in Markdown"
-      autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-    <div class="actions">
-      <label class="case" title="Match case"><input type="checkbox" id="matchCase" aria-label="Match case">Aa</label>
-      <output aria-live="polite"></output>
-      <button type="button" data-prev aria-label="Previous match" title="Previous match (Shift+Enter)">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-          stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m3 10 5-5 5 5"/></svg>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:"
+    />
+    <title>Notebook Editor</title>
+    <style>
+      /* editor.css */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="identity">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="5" y="3" width="15" height="18" rx="2" />
+          <path d="M3 7h4M3 12h4M3 17h4M11 8h5M11 12h4" />
+        </svg>
+        <span id="name">Notebook Editor</span>
+      </div>
+      <span id="status" role="status">Opening…</span>
+      <button type="button" id="find" aria-controls="findBar" aria-expanded="false" disabled>
+        <svg
+          aria-hidden="true"
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        >
+          <circle cx="6.5" cy="6.5" r="4.8" />
+          <path d="m10 10 4.5 4.5" /></svg
+        >Find
       </button>
-      <button type="button" data-next aria-label="Next match" title="Next match (Enter)">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-          stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m3 6 5 5 5-5"/></svg>
+      <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
+        Review
       </button>
-      <button type="button" data-close aria-label="Close Find" title="Close Find (Esc)">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"
-          stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4 4 8 8M4 12l8-8"/></svg>
+      <button type="button" id="preview" aria-pressed="false" aria-controls="pane" disabled>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 20 20"
+          stroke="currentColor"
+          fill="none"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <rect x="2" y="3" width="16" height="14" rx="2" />
+          <path d="M10 3v14" /></svg
+        ><span>Preview</span>
       </button>
+      <button type="button" id="save" disabled>Save <kbd>⌘S</kbd></button>
+    </header>
+    <nav hidden aria-label="Notebook">
+      <select id="jump" aria-label="Jump to Markdown cell">
+        <option value="">Jump to cell…</option>
+      </select>
+      <span id="summary"></span>
+      <span id="previewInfo" hidden></span>
+      <select id="theme" hidden aria-label="Preview theme" title="Preview theme">
+        <option value="auto">Auto</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <button type="button" id="refresh" hidden title="Refresh the preview from this draft">
+        Refresh
+      </button>
+      <label title="Show code and raw cells as read-only text"
+        ><input type="checkbox" id="context" /> Show code</label
+      >
+    </nav>
+    <div id="reviewBar" hidden>
+      <span id="compare"></span>
+      <button
+        type="button"
+        id="structure"
+        aria-controls="structural"
+        aria-expanded="false"
+        hidden
+      ></button>
+      <label><input type="checkbox" id="compact" checked />Changes only</label>
+      <span id="remaining" role="status"></span>
+      <div class="actions">
+        <button type="button" id="previous" title="Previous change (Shift+F7)">Previous</button>
+        <button type="button" id="next" title="Next change (F7)">Next</button>
+        <button type="button" id="undo" title="Undo last edit or decision">Undo</button>
+      </div>
     </div>
-  </div>
 
-<div id="structural" hidden></div>
-<dialog id="rewrite" aria-labelledby="rewriteTitle">
-  <strong id="rewriteTitle">Rewrite</strong>
-  <div id="rewriteOriginal" hidden></div>
-  <div id="rewriteText"></div>
-  <div class="actions">
-    <small>⌘/Ctrl + Enter to keep</small>
-    <button id="cancelRewrite">Cancel</button>
-    <button id="applyRewrite">Keep rewrite</button>
-  </div>
-</dialog>
-<div hidden id="alert" role="alert"></div>
-<div id="workspace">
-  <main><div id="cells"></div><div hidden id="empty">This notebook has no Markdown cells.</div></main>
-  <aside id="pane" aria-label="Notebook preview" tabindex="0" hidden>
-    <div id="previewError" role="alert" hidden></div>
-    <div id="rendered"></div>
-  </aside>
-</div>
-<dialog id="zoom" aria-label="Stored plot. Click or press Escape to close."></dialog>
-<script>
-'use strict';
-/* vendor */
-/* syntax */
-/* review */
-const $ = selector => document.querySelector(selector);
-const {EditorView, keymap, placeholder} = cm.view;
-const {history, historyKeymap, standardKeymap} = cm.commands;
-const cells = new Map(), dirty = new Set(), pending = new Map();
-let serial = 0, file, origin, revision, saving = false, writable = false;
-if (!navigator.platform.startsWith('Mac')) $('kbd').textContent = 'Ctrl+S';
-let activeCell = null;
-/* notebook */
-/* find */
-/* preview */
+    <div id="findBar" hidden role="search" aria-label="Find in Markdown">
+      <input
+        type="text"
+        id="query"
+        aria-label="Find in Markdown"
+        placeholder="Find in Markdown"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+      />
+      <div class="actions">
+        <label class="case" title="Match case"
+          ><input type="checkbox" id="matchCase" aria-label="Match case" />Aa</label
+        >
+        <output aria-live="polite"></output>
+        <button
+          type="button"
+          data-prev
+          aria-label="Previous match"
+          title="Previous match (Shift+Enter)"
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m3 10 5-5 5 5" />
+          </svg>
+        </button>
+        <button type="button" data-next aria-label="Next match" title="Next match (Enter)">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m3 6 5 5 5-5" />
+          </svg>
+        </button>
+        <button type="button" data-close aria-label="Close Find" title="Close Find (Esc)">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m4 4 8 8M4 12l8-8" />
+          </svg>
+        </button>
+      </div>
+    </div>
 
-function send(message) {
-  parent.postMessage({ jsonrpc: '2.0', ...message }, origin && origin !== 'null' ? origin : '*');
-}
-function request(method, params) {
-  return new Promise((resolve, reject) => {
-    const id = ++serial;
-    pending.set(id, {resolve, reject});
-    send({id, method, params});
-  });
-}
-async function call(name, args) {
-  const result = await request('tools/call', {name, arguments: args});
-  if (result?.isError) throw Error(result.content?.[0]?.text || 'Notebook operation failed.');
-  if (!result?._meta?.revision) throw Error('No confirmation from the notebook editor.');
-  return result._meta;
-}
-function alertUser(message) {
-  $('#alert').textContent = message;
-  $('#alert').hidden = !message;
-}
-function update() {
-  document.body.classList.toggle('pending', dirty.size > 0);
-  $('#save').disabled = saving || !writable || !dirty.size;
-  $('#preview').disabled = saving && $('#pane').hidden;
-  $('#status').textContent = saving ? 'Saving…' : dirty.size ?
-    dirty.size + ' unsaved' : !writable ? 'Read only' : 'Saved';
-}
-function mark(cell) {
-  const changed = cell.view.state.doc.toString() !== cell.saved;
-  if (changed) dirty.add(cell.index);
-  else dirty.delete(cell.index);
-  cell.row.classList.toggle('changed', changed);
-}
-function addMarkdown(data) {
-  const number = data.index + 1, row = document.createElement('article');
-  const cell = { row, index: data.index, saved: data.text.replace(/\r\n?/g, '\n') };
-  cell.opened = cell.saved;
-  const tag = document.createElement('span'), host = document.createElement('div');
-  tag.className = 'number';
-  tag.textContent = number;
-  tag.title = 'Notebook cell ' + number;
-  host.className = 'cell';
-  row.dataset.cell = number;
-  row.append(tag, host);
-  const readOnly = !writable || !data.editable;
-  if (!data.editable) {
-    const label = document.createElement('span');
-    label.className = 'locked';
-    label.textContent = 'Read only · locked by notebook';
-    row.append(label);
-  }
-  const option = new Option('', String(number));
-  function caption() {
-    const text = cell.view.state.doc.toString().trimStart().replace(/^#+\s*/, '');
-    option.text = number + '  ·  ' + (text.split('\n')[0].slice(0, 64) || 'Empty cell');
-  }
-  cell.view = new EditorView({parent: host, doc: cell.saved, extensions: [
-    cm.state.EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
-    EditorView.contentAttributes.of({'aria-label': 'Markdown cell ' + number,
-      spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off', autocomplete: 'off'}),
-    EditorView.lineWrapping, rmdSyntax.source, placeholder('Write Markdown…'),
-    review.extensions, finder.extension,
-    EditorView.domEventHandlers({focus() { activeCell = cell; }}),
-    history(), keymap.of([...historyKeymap, ...standardKeymap]),
-    EditorView.updateListener.of(change => {
-      if (change.docChanged) { mark(cell); caption(); update(); preview.changed(cell); }
-      if (change.selectionSet) preview.follow(cell);
-      if (cell.view) {
-        notebook.onEdit(cell, change);
-        finder.onEdit(cell, change);
-      }
-    }),
-  ]});
-  caption();
-  $('#jump').add(option);
-  cells.set(data.index, cell);
-  return row;
-}
-function addContext(data, language) {
-  const row = document.createElement('details'), label = document.createElement('summary');
-  const code = document.createElement('pre');
-  const lines = data.text.split('\n').length;
-  label.textContent = 'Cell ' + (data.index + 1) + (data.kind === 'code' ? ' · Code' : ' · Raw') +
-    ' · ' + lines + (lines === 1 ? ' line' : ' lines') + ' · Read only';
-  rmdSyntax.code(code, data.text, data.kind === 'code' ? language : '');
-  row.append(label, code);
-  row.hidden = true;
-  return row;
-}
-$('#jump').onchange = event => {
-  if (!event.target.value) return;
-  const cell = cells.get(Number(event.target.value) - 1);
-  event.target.value = '';
-  reveal(cell);
-};
-$('#context').onchange = event => {
-  const main = $('main'), edge = main.getBoundingClientRect().top;
-  const first = main.scrollTop > 0 ? Array.from(cells.values()).find(c => !c.row.hidden && c.row.getBoundingClientRect().bottom > edge) : null;
-  const top = first?.row.getBoundingClientRect().top;
-  for (const row of document.querySelectorAll('#cells details')) row.hidden = !event.target.checked;
-  if (first) main.scrollTop += first.row.getBoundingClientRect().top - top;
-};
-
-async function load() {
-  $('#name').textContent = $('#name').title = file.name;
-  document.title = file.name + ' · Notebook Editor';
-  try {
-    const data = await call('read_notebook_cells', {});
-    revision = data.revision;
-    writable = data.writable && data.cells.some(c => c.editable);
-    const rows = document.createDocumentFragment();
-    for (const c of data.cells) rows.append(c.kind === 'markdown' ? addMarkdown(c) : addContext(c, data.language));
-    $('#cells').append(rows);
-    $('#empty').hidden = cells.size > 0;
-    $('#jump').disabled = cells.size === 0;
-    $('#summary').textContent = cells.size + (cells.size === 1 ? ' Markdown cell' : ' Markdown cells');
-    $('#context').closest('label').hidden = cells.size === data.cells.length;
-    $('#find').disabled = $('#review').disabled = !cells.size;
-    $('nav').hidden = false;
-    $('#preview').disabled = false;
-    $('#status').textContent = writable ? 'Ready' : 'Read only';
-  } catch (error) {
-    $('#status').textContent = 'Could not open';
-    alertUser(error.message);
-  }
-}
-
-async function save() {
-  if ($('#save').disabled) return;
-  const edits = [...dirty].map(index => ({index, text: cells.get(index).view.state.doc.toString()}));
-  saving = true;
-  update();
-  try {
-    const result = await call('save_notebook_markdown', {revision, edits});
-    revision = result.revision;
-    for (const edit of edits) {
-      const cell = cells.get(edit.index);
-      cell.saved = edit.text;
-      mark(cell);
-    }
-    alertUser('');
-  } catch (error) {
-    alertUser(error.message + ' Your draft is still in this tab.');
-  } finally {
-    saving = false;
-    update();
-  }
-}
-$('#save').onclick = save;
-document.addEventListener('keydown', event => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-    event.preventDefault();
-    if (!$('#rewrite').open) save();
-  }
-});
-addEventListener('message', event => {
-  const msg = event.data;
-  if (event.source !== parent || parent === window || msg?.jsonrpc !== '2.0') return;
-  if (origin !== undefined && origin !== event.origin) return;
-  if (!msg.method && pending.has(msg.id)) {
-    origin = event.origin;
-    const call = pending.get(msg.id);
-    pending.delete(msg.id);
-    if (msg.error) call.reject(Error('The desktop could not complete the request.'));
-    else call.resolve(msg.result);
-  } else if (msg.method === 'ui/notifications/tool-input' && !file) {
-    file = msg.params?.arguments?.file;
-    if (file?.resourceUri && /\.ipynb$/i.test(file.name)) load();
-    else alertUser('Open a local .ipynb file in Codex.');
-  } else if (msg.method === 'ui/resource-teardown') {
-    send({id: msg.id, result: {}});
-  }
-});
-request('ui/initialize', {
-  protocolVersion: '2026-01-26', appInfo: {name:'notebook-editor',version:'{{version}}'}, appCapabilities: {},
-}).then(() => send({method:'ui/notifications/initialized'}))
-  .catch(() => alertUser('Codex could not start the editor.'));
-</script>
-</body>
+    <div id="structural" hidden></div>
+    <dialog id="rewrite" aria-labelledby="rewriteTitle">
+      <strong id="rewriteTitle">Rewrite</strong>
+      <div id="rewriteOriginal" hidden></div>
+      <div id="rewriteText"></div>
+      <div class="actions">
+        <small>⌘/Ctrl + Enter to keep</small>
+        <button type="button" id="cancelRewrite">Cancel</button>
+        <button type="button" id="applyRewrite">Keep rewrite</button>
+      </div>
+    </dialog>
+    <div hidden id="alert" role="alert"></div>
+    <div id="workspace">
+      <main>
+        <div id="cells"></div>
+        <div hidden id="empty">This notebook has no Markdown cells.</div>
+      </main>
+      <aside id="pane" aria-label="Notebook preview" tabindex="0" hidden>
+        <div id="previewError" role="alert" hidden></div>
+        <div id="rendered"></div>
+      </aside>
+    </div>
+    <dialog id="zoom" aria-label="Stored plot. Click or press Escape to close."></dialog>
+    <script>
+      'use strict';
+      /* vendor */
+      /* host.js */
+      /* syntax.js */
+      /* review.js */
+      /* session.js */
+      /* notebook.js */
+      /* find.js */
+      /* preview.js */
+      /* app.js */
+    </script>
+  </body>
 </html>

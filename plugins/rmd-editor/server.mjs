@@ -5,21 +5,19 @@ import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-const local = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+const local = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const { version } = JSON.parse(local('./.codex-plugin/plugin.json'));
 const html = local('./editor.html')
+  .replace(/\/\* ([a-z]+\.js|editor\.css) \*\//g, (_, file) => local(file))
   .replace('{{version}}', version)
-  .replace('/* vendor */', () => local('./vendor/codemirror.js'))
-  .replace('/* syntax */', () => local('./syntax.js'))
-  .replace('/* review */', () => local('./review.js'))
-  .replace('/* find */', () => local('./find.js'));
+  .replace('/* vendor */', () => local('./vendor/codemirror.js'));
 // The desktop registry can refresh before an existing chat's server does.
 // Keep the entrypoint stable and serve the previous address for open tabs.
 const previousUri = 'ui://rmd-editor/source-v2.html';
 const viewer = {
   uri: 'ui://rmd-editor/source.html',
   name: 'R Markdown Editor',
-  mimeType: 'text/html;profile=mcp-app',
+  mimeType: 'text/html;profile=mcp-app'
 };
 const open = {
   name: 'open_rmd',
@@ -31,15 +29,15 @@ const open = {
       file: {
         type: 'object',
         properties: { name: { type: 'string' }, resourceUri: { type: 'string' } },
-        required: ['name', 'resourceUri'],
-      },
+        required: ['name', 'resourceUri']
+      }
     },
-    required: ['file'],
+    required: ['file']
   },
   _meta: {
     ui: { resourceUri: viewer.uri, visibility: ['app'] },
-    'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.rmd'] }] },
-  },
+    'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.rmd'] }] }
+  }
 };
 
 const preview = {
@@ -47,14 +45,14 @@ const preview = {
   title: 'Render saved R Markdown with pkgdown or Quarto',
   description: 'Runs the open document’s R code locally and returns a static HTML preview.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  _meta: { ui: { visibility: ['app'] } },
+  _meta: { ui: { visibility: ['app'] } }
 };
 const baseline = {
   name: 'review_rmd',
   title: 'Read the last committed version of the open R Markdown file',
   description: 'Compare against the local Git commit without staging, saving or rendering.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  _meta: { ui: { visibility: ['app'] } },
+  _meta: { ui: { visibility: ['app'] } }
 };
 const run = promisify(execFile);
 
@@ -66,18 +64,34 @@ function problem(message) {
 // choose a path, Git revision, renderer flags or command.
 function currentFile(params) {
   const path = params._meta?.['openai/resource']?.path;
-  return typeof path === 'string' && isAbsolute(path) && /\.rmd$/i.test(path)
-    && !path.includes('\0') && !Object.keys(params.arguments ?? {}).length ? path : null;
+  return typeof path === 'string' &&
+    isAbsolute(path) &&
+    /\.rmd$/i.test(path) &&
+    !path.includes('\0') &&
+    !Object.keys(params.arguments ?? {}).length
+    ? path
+    : null;
 }
 
 async function committed(path) {
   // Read a raw blob. No checkouts, external diff drivers, text conversion,
   // lazy fetches or inherited Git environment that could redirect the lookup.
-  const git = (...args) => run('/usr/bin/git', ['--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
-    cwd: dirname(path), timeout: 5000, maxBuffer: 4 * 1024 * 1024, encoding: 'buffer',
-    env: { PATH: '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_ALLOW_PROTOCOL: '', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
-  });
+  const git = (...args) =>
+    run('/usr/bin/git', ['--no-replace-objects', '-c', 'core.fsmonitor=false', ...args], {
+      cwd: dirname(path),
+      timeout: 5000,
+      maxBuffer: 4 * 1024 * 1024,
+      encoding: 'buffer',
+      env: {
+        PATH: '/usr/bin:/bin',
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_ALLOW_PROTOCOL: '',
+        GIT_NO_LAZY_FETCH: '1',
+        GIT_OPTIONAL_LOCKS: '0',
+        GIT_TERMINAL_PROMPT: '0'
+      }
+    });
   try {
     const revision = (await git('rev-parse', '--verify', 'HEAD')).stdout.toString().trim();
     if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision)) throw new Error();
@@ -101,71 +115,106 @@ async function render(path) {
     : ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)'];
   const env = {
     ...process.env,
-    PATH: linux ? '/usr/local/bin:/usr/bin:/bin:/opt/quarto/bin'
-      : '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+    PATH: linux
+      ? '/usr/local/bin:/usr/bin:/bin:/opt/quarto/bin'
+      : '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
   };
   try {
     const { stdout } = await run(launcher, [...flags, '/bin/sh', './preview.sh', path], {
       // Desktop can replace the installed directory while this server is running.
       // Resolve the path again so the child does not inherit a deleted directory.
       cwd: import.meta.dirname,
-      timeout: 90000, maxBuffer: 16 * 1024 * 1024, env,
+      timeout: 90000,
+      maxBuffer: 16 * 1024 * 1024,
+      env
     });
     if (!stdout.includes('<html')) return problem('The renderer returned no HTML.');
     // Component-only result, never part of the conversation.
     return { result: { content: [], _meta: { html: stdout } } };
   } catch (error) {
-    if (linux && (error.code === 'ENOENT' || error.stderr?.startsWith('unshare:'))) {
-      return problem('WSL preview needs /usr/bin/unshare with user and network namespaces. ' +
-        'Rendering stopped. ' + (error.stderr?.trim().slice(0, 250) || 'Launcher unavailable.'));
-    }
-    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
-      return problem('Preview output exceeded the 16 MiB preview limit.');
-    if (error.killed) return problem('Preview timed out after 90 seconds.');
-    const message = error.stderr?.trim().slice(-1500).replace(/^[\s\S]*?^Error:\s*/m, '');
-    return problem(message || 'Could not render the saved file.');
+    return renderError(error, linux);
   }
+}
+function renderError(error, linux) {
+  if (linux && (error.code === 'ENOENT' || error.stderr?.startsWith('unshare:'))) {
+    return problem(
+      'WSL preview needs /usr/bin/unshare with user and network namespaces. ' +
+        'Rendering stopped. ' +
+        (error.stderr?.trim().slice(0, 250) || 'Launcher unavailable.')
+    );
+  }
+  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+    return problem('Preview output exceeded the 16 MiB preview limit.');
+  if (error.killed) return problem('Preview timed out after 90 seconds.');
+  const message = error.stderr
+    ?.trim()
+    .slice(-1500)
+    .replace(/^[\s\S]*?^Error:\s*/m, '');
+  return problem(message || 'Could not render the saved file.');
+}
+
+function toolCall(params) {
+  if (params.name === preview.name || params.name === baseline.name) {
+    const path = currentFile(params);
+    if (!path) return problem('Reopen a local .Rmd file in Codex.');
+    return params.name === preview.name ? render(path) : committed(path);
+  }
+  const file = params.arguments?.file;
+  if (
+    params.name === open.name &&
+    typeof file?.name === 'string' &&
+    /\.rmd$/i.test(file.name) &&
+    typeof file.resourceUri === 'string' &&
+    file.resourceUri
+  ) {
+    // Desktop supplies the resource handle separately via the tool-input event.
+    return { result: { content: [] } };
+  }
+  return { error: { code: -32602, message: 'Select an R Markdown file.' } };
 }
 
 async function reply(method, params) {
   switch (method) {
     case 'initialize': {
       const supported = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-      return { result: {
-        protocolVersion: supported.includes(params.protocolVersion)
-          ? params.protocolVersion : supported[0],
-        capabilities: { tools: {}, resources: {} },
-        serverInfo: { name: 'rmd-editor', version },
-      } };
+      return {
+        result: {
+          protocolVersion: supported.includes(params.protocolVersion)
+            ? params.protocolVersion
+            : supported[0],
+          capabilities: { tools: {}, resources: {} },
+          serverInfo: { name: 'rmd-editor', version }
+        }
+      };
     }
-    case 'ping': return { result: {} };
-    case 'tools/list': return { result: { tools: [open, preview, baseline] } };
-    case 'tools/call': {
-      if (params.name === preview.name || params.name === baseline.name) {
-        const path = currentFile(params);
-        if (!path) return problem('Reopen a local .Rmd file in Codex.');
-        return params.name === preview.name ? render(path) : committed(path);
-      }
-      const file = params.arguments?.file;
-      if (params.name === open.name && typeof file?.name === 'string'
-          && /\.rmd$/i.test(file.name) && typeof file.resourceUri === 'string'
-          && file.resourceUri) {
-        // Desktop supplies the resource handle separately via the tool-input event.
-        return { result: { content: [] } };
-      }
-      return { error: { code: -32602, message: 'Select an R Markdown file.' } };
-    }
-    case 'resources/list': return { result: { resources: [viewer] } };
-    case 'resources/templates/list': return { result: { resourceTemplates: [] } };
+    case 'ping':
+      return { result: {} };
+    case 'tools/list':
+      return { result: { tools: [open, preview, baseline] } };
+    case 'tools/call':
+      return toolCall(params);
+    case 'resources/list':
+      return { result: { resources: [viewer] } };
+    case 'resources/templates/list':
+      return { result: { resourceTemplates: [] } };
     case 'resources/read':
       if (params.uri !== viewer.uri && params.uri !== previousUri) {
         return { error: { code: -32002, message: 'Unknown UI resource.' } };
       }
-      return { result: { contents: [{
-        ...viewer, uri: params.uri, text: html,
-        _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
-      }] } };
-    default: return { error: { code: -32601, message: 'Method not found.' } };
+      return {
+        result: {
+          contents: [
+            {
+              ...viewer,
+              uri: params.uri,
+              text: html,
+              _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } }
+            }
+          ]
+        }
+      };
+    default:
+      return { error: { code: -32601, message: 'Method not found.' } };
   }
 }
 
@@ -175,7 +224,9 @@ for await (const line of lines) {
   try {
     request = JSON.parse(line);
   } catch {
-    process.stdout.write('{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Invalid JSON."}}\n');
+    process.stdout.write(
+      '{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Invalid JSON."}}\n'
+    );
     continue;
   }
   if (request?.id === undefined) continue;

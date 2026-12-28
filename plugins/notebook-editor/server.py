@@ -1,23 +1,26 @@
 """Local .ipynb editor. The only writable values are Markdown cell sources."""
+
 import base64
 import binascii
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import stat
 import struct
 import subprocess
 import sys
 import tempfile
-
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = json.loads((ROOT / ".codex-plugin/plugin.json").read_bytes())
-VIEW = {"uri": "ui://notebook-editor/markdown.html",
-        "name": MANIFEST["interface"]["displayName"], "mimeType": "text/html;profile=mcp-app"}
+VIEW = {
+    "uri": "ui://notebook-editor/markdown.html",
+    "name": MANIFEST["interface"]["displayName"],
+    "mimeType": "text/html;profile=mcp-app",
+}
 DECODER = json.JSONDecoder()
 SPACE = re.compile(r"\s*")
 
@@ -38,7 +41,11 @@ def validate(raw):
     # Keep a UTF-8 BOM in the original text so patch offsets include it.
     start = 1 if text.startswith("\ufeff") else 0
     book = json.loads(text[start:], object_pairs_hook=unique)
-    if not isinstance(book, dict) or book.get("nbformat") != 4 or not isinstance(book.get("cells"), list):
+    if (
+        not isinstance(book, dict)
+        or book.get("nbformat") != 4
+        or not isinstance(book.get("cells"), list)
+    ):
         raise Problem("This editor requires a Jupyter notebook in nbformat 4.")
     return text, book
 
@@ -75,7 +82,10 @@ def source_text(cell):
 
 
 def editable(cell):
-    return cell.get("cell_type") == "markdown" and cell.get("metadata", {}).get("editable") is not False
+    return (
+        cell.get("cell_type") == "markdown"
+        and cell.get("metadata", {}).get("editable") is not False
+    )
 
 
 def describe(cells):
@@ -99,10 +109,21 @@ def committed_markdown(path, revision):
     def git(*args):
         return subprocess.run(
             ["/usr/bin/git", "--no-replace-objects", "-c", "core.fsmonitor=false", *args],
-            cwd=path.parent, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=True,
-            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-                 "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0",
-                 "GIT_TERMINAL_PROMPT": "0"}).stdout
+            cwd=path.parent,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+            check=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_ALLOW_PROTOCOL": "",
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_TERMINAL_PROMPT": "0",
+            },
+        ).stdout
 
     def markdown(cells):
         ids = set()
@@ -125,15 +146,20 @@ def committed_markdown(path, revision):
             raise Problem("Git notebook exceeds the 128 MiB review limit.")
         old = markdown(validate(git("cat-file", "blob", blob))[1]["cells"])
     except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
-        raise Problem("No readable local Git version.")
+        raise Problem("No readable local Git version.") from None
     current = markdown(validate(raw)[1]["cells"])
     # Never infer identity from a cell's position. A structural change is
     # visible for reference, but only an existing Markdown source can be saved.
-    result = {"revision": head,
-              "originals": [{"index": c["index"], "text": old[key]["text"]}
-                            for key, c in current.items() if key in old],
-              "added": [c["index"] for key, c in current.items() if key not in old],
-              "removed": [c for key, c in old.items() if key not in current]}
+    result = {
+        "revision": head,
+        "originals": [
+            {"index": c["index"], "text": old[key]["text"]}
+            for key, c in current.items()
+            if key in old
+        ],
+        "added": [c["index"] for key, c in current.items() if key not in old],
+        "removed": [c for key, c in old.items() if key not in current],
+    }
     if len(json.dumps(result)) > 12 * 1024 * 1024:
         raise Problem("The committed Markdown is too large for review.")
     return result
@@ -150,8 +176,8 @@ def encode_source(value, old, token):
         return "[]"
     lines = [json.dumps(line, ensure_ascii=False) for line in value.splitlines(keepends=True)]
     prefix = SPACE.match(token, 1).group()
-    inner = token[1 + len(prefix):-1]
-    suffix = inner[len(inner.rstrip()):]
+    inner = token[1 + len(prefix) : -1]
+    suffix = inner[len(inner.rstrip()) :]
     separator = "," + (prefix if "\n" in prefix else " ")
     return "[" + prefix + separator.join(lines) + suffix + "]"
 
@@ -166,8 +192,15 @@ def patch(raw, edits):
         if not isinstance(edit, dict) or set(edit) != {"index", "text"}:
             raise Problem("Invalid edit.")
         i, value = edit["index"], edit["text"]
-        if (type(i) is not int or i < 0 or i >= len(cells) or i in changes or
-                not isinstance(value, str) or not isinstance(cells[i], dict) or not editable(cells[i])):
+        if (
+            type(i) is not int
+            or i < 0
+            or i >= len(cells)
+            or i in changes
+            or not isinstance(value, str)
+            or not isinstance(cells[i], dict)
+            or not editable(cells[i])
+        ):
             raise Problem("Only editable Markdown cells can be changed.")
         changes[i] = value
 
@@ -208,8 +241,9 @@ def version(raw):
 
 
 def writable(path, info):
-    return (info.st_uid == os.geteuid() and os.access(path, os.W_OK)
-            and os.access(path.parent, os.W_OK))
+    return (
+        info.st_uid == os.geteuid() and os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)
+    )
 
 
 def save(path, expected, edits):
@@ -231,8 +265,12 @@ def save(path, expected, edits):
             os.fchmod(tmp.fileno(), stat.S_IMODE(info.st_mode) & 0o777)
             os.fsync(tmp.fileno())
             latest, current = snapshot(path)
-            if (latest != raw or not os.path.samestat(info, current)
-                    or current.st_mode != info.st_mode or not writable(path, current)):
+            if (
+                latest != raw
+                or not os.path.samestat(info, current)
+                or current.st_mode != info.st_mode
+                or not writable(path, current)
+            ):
                 raise Problem(conflict)
             os.replace(name, path)
         finally:
@@ -243,8 +281,11 @@ def save(path, expected, edits):
 def find_pandoc():
     # Prefer Quarto's copy. Never resolve an executable relative to the notebook.
     if sys.platform == "darwin":
-        dirs = [Path("/Applications/RStudio.app/Contents/Resources/app/quarto/bin"),
-                Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+        dirs = [
+            Path("/Applications/RStudio.app/Contents/Resources/app/quarto/bin"),
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+        ]
     else:
         dirs = [Path("/opt/quarto/bin"), Path("/usr/local/bin"), Path("/usr/bin")]
     arch = "aarch64" if os.uname().machine in ("arm64", "aarch64") else "x86_64"
@@ -265,19 +306,35 @@ def render_markdown(source):
     if not source.strip():
         return ""
     if PANDOC is None:
-        raise Problem("Preview needs Pandoc. Install Quarto or Pandoc in the desktop agent's environment.")
+        raise Problem(
+            "Preview needs Pandoc. Install Quarto or Pandoc in the desktop agent's environment."
+        )
     try:
         result = subprocess.run(
-            [PANDOC, "--sandbox", "--from=commonmark+tex_math_dollars+sourcepos+pipe_tables+strikeout",
-             "--lua-filter", ROOT / "literal.lua",
-             "--to=html5", "--mathml", "--wrap=none", "--no-highlight"],
+            [
+                PANDOC,
+                "--sandbox",
+                "--from=commonmark+tex_math_dollars+sourcepos+pipe_tables+strikeout",
+                "--lua-filter",
+                ROOT / "literal.lua",
+                "--to=html5",
+                "--mathml",
+                "--wrap=none",
+                "--no-highlight",
+            ],
             # Codex can replace the installed directory while the tab is open.
-            cwd=ROOT, input=source.encode("utf-8"), capture_output=True, timeout=5,
-            env={"LANG": "en_US.UTF-8", "HOME": "/var/empty"})
+            cwd=ROOT,
+            input=source.encode("utf-8"),
+            capture_output=True,
+            timeout=5,
+            env={"LANG": "en_US.UTF-8", "HOME": "/var/empty"},
+        )
     except FileNotFoundError:
-        raise Problem("Preview cannot find Pandoc or the editor. Reopen the tab after reinstalling.")
+        raise Problem(
+            "Preview cannot find Pandoc or the editor. Reopen the tab after reinstalling."
+        ) from None
     except subprocess.TimeoutExpired:
-        raise Problem("Preview timed out while rendering a Markdown cell.")
+        raise Problem("Preview timed out while rendering a Markdown cell.") from None
     if result.returncode:
         raise Problem("Pandoc could not render the Markdown. Check the cell and retry.")
     return result.stdout.decode("utf-8")
@@ -305,12 +362,13 @@ def stored_outputs(cells):
                         if lines:
                             yield {"index": index, "text": "\n".join(lines)}
                             lines.clear()
-                        yield {"index": index, "png": encoded,
-                               "width": width, "height": height}
+                        yield {"index": index, "png": encoded, "width": width, "height": height}
                         continue
                 except (binascii.Error, ValueError, Problem):
                     pass
-            text = TERMINAL_ESCAPE.sub("", multiline(data.get("text/plain", output.get("text", ""))))
+            text = TERMINAL_ESCAPE.sub(
+                "", multiline(data.get("text/plain", output.get("text", "")))
+            )
             if text.strip():
                 lines.append(text.rstrip("\r\n"))
         if lines:
@@ -341,8 +399,12 @@ def output_page(path, revision, part=0):
 
 
 def preview(path, revision, sources, include_outputs):
-    if (not isinstance(sources, list) or not all(isinstance(s, str) for s in sources)
-            or not isinstance(revision, str) or type(include_outputs) is not bool):
+    if (
+        not isinstance(sources, list)
+        or not all(isinstance(s, str) for s in sources)
+        or not isinstance(revision, str)
+        or type(include_outputs) is not bool
+    ):
         raise Problem("Invalid preview request.")
     result = output_page(path, revision) if include_outputs else {"revision": revision}
     if len(sources) > 1:
@@ -355,8 +417,12 @@ def preview(path, revision, sources, include_outputs):
 
 
 def schema(properties):
-    return {"type": "object", "properties": properties, "required": list(properties),
-            "additionalProperties": False}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
 
 
 def tool(name, title, inputs, entry=False):
@@ -364,24 +430,60 @@ def tool(name, title, inputs, entry=False):
     if entry:
         meta["ui"]["resourceUri"] = VIEW["uri"]
         meta["openai/ui"] = {"entrypoints": [{"type": "file", "extensions": [".ipynb"]}]}
-    return {"name": name, "title": title, "description": title, "inputSchema": schema(inputs),
-            "_meta": meta}
+    return {
+        "name": name,
+        "title": title,
+        "description": title,
+        "inputSchema": schema(inputs),
+        "_meta": meta,
+    }
 
 
 STRING = {"type": "string"}
 TOOLS = [
-    tool("open_notebook", VIEW["name"], {"file": {"type": "object", "properties": {
-        "name": STRING, "resourceUri": STRING}, "required": ["name", "resourceUri"]}}, True),
+    tool(
+        "open_notebook",
+        VIEW["name"],
+        {
+            "file": {
+                "type": "object",
+                "properties": {"name": STRING, "resourceUri": STRING},
+                "required": ["name", "resourceUri"],
+            }
+        },
+        True,
+    ),
     tool("read_notebook_cells", "Read sources from this notebook without running code", {}),
-    tool("review_notebook", "Compare Markdown cells with their local Git versions", {"revision": STRING}),
-    tool("preview_notebook", "Preview Markdown and stored plots without executing cells", {
-        "revision": STRING, "sources": {"type": "array", "items": STRING},
-        "includeOutputs": {"type": "boolean"}}),
-    tool("read_preview_part", "Continue reading this notebook's stored outputs", {
-        "revision": STRING, "part": {"type": "integer", "minimum": 1}}),
-    tool("save_notebook_markdown", "Save edited Markdown cells in this notebook", {
-        "revision": STRING, "edits": {"type": "array", "items": schema({
-            "index": {"type": "integer"}, "text": STRING})}}),
+    tool(
+        "review_notebook",
+        "Compare Markdown cells with their local Git versions",
+        {"revision": STRING},
+    ),
+    tool(
+        "preview_notebook",
+        "Preview Markdown and stored plots without executing cells",
+        {
+            "revision": STRING,
+            "sources": {"type": "array", "items": STRING},
+            "includeOutputs": {"type": "boolean"},
+        },
+    ),
+    tool(
+        "read_preview_part",
+        "Continue reading this notebook's stored outputs",
+        {"revision": STRING, "part": {"type": "integer", "minimum": 1}},
+    ),
+    tool(
+        "save_notebook_markdown",
+        "Save edited Markdown cells in this notebook",
+        {
+            "revision": STRING,
+            "edits": {
+                "type": "array",
+                "items": schema({"index": {"type": "integer"}, "text": STRING}),
+            },
+        },
+    ),
 ]
 
 
@@ -397,18 +499,29 @@ def call(params):
     # The UI has no file-path argument. Desktop sets the path for each app-only
     # call from the file tab. The notebook itself cannot send requests.
     selected = params.get("_meta", {}).get("openai/resource", {}).get("path")
-    if (not isinstance(selected, str) or not os.path.isabs(selected) or
-            not selected.lower().endswith(".ipynb") or "\0" in selected):
+    if (
+        not isinstance(selected, str)
+        or not os.path.isabs(selected)
+        or not selected.lower().endswith(".ipynb")
+        or "\0" in selected
+    ):
         raise Problem("Open a local .ipynb file in Codex.")
     path = Path(selected)
     if name == "read_notebook_cells" and args == {}:
         raw, info = snapshot(path)
         _, book = validate(raw)
         metadata = book.get("metadata", {})
-        language = (metadata.get("language_info", {}).get("name") or
-                    metadata.get("kernelspec", {}).get("language") or "")
-        data = {"revision": version(raw), "cells": describe(book["cells"]), "writable": writable(path, info),
-                "language": language if isinstance(language, str) else ""}
+        language = (
+            metadata.get("language_info", {}).get("name")
+            or metadata.get("kernelspec", {}).get("language")
+            or ""
+        )
+        data = {
+            "revision": version(raw),
+            "cells": describe(book["cells"]),
+            "writable": writable(path, info),
+            "language": language if isinstance(language, str) else "",
+        }
     elif name == "review_notebook" and set(args) == {"revision"}:
         data = committed_markdown(path, args["revision"])
     elif name == "preview_notebook" and set(args) == {"revision", "sources", "includeOutputs"}:
@@ -425,22 +538,24 @@ def call(params):
 def page():
     def read(name):
         return (ROOT / name).read_text(encoding="utf-8")
-    return (read("editor.html").replace("{{version}}", MANIFEST["version"])
-            .replace("/* review */", read("review.js"))
-            .replace("/* notebook */", read("notebook.js"))
-            .replace("/* find */", read("find.js"))
-            .replace("/* preview */", read("preview.js"))
-            .replace("/* syntax */", read("syntax.js"))
-            .replace("/* vendor */", read("vendor/codemirror.js")))
+
+    template = re.sub(
+        r"/\* ([a-z]+\.js|editor\.css) \*/", lambda m: read(m[1]), read("editor.html")
+    )
+    return template.replace("{{version}}", MANIFEST["version"]).replace(
+        "/* vendor */", read("vendor/codemirror.js")
+    )
 
 
 def reply(method, params):
     if method == "initialize":
         versions = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
         v = params.get("protocolVersion")
-        return {"protocolVersion": v if v in versions else versions[0],
-                "capabilities": {"tools": {}, "resources": {}},
-                "serverInfo": {"name": MANIFEST["name"], "version": MANIFEST["version"]}}
+        return {
+            "protocolVersion": v if v in versions else versions[0],
+            "capabilities": {"tools": {}, "resources": {}},
+            "serverInfo": {"name": MANIFEST["name"], "version": MANIFEST["version"]},
+        }
     if method == "ping":
         return {}
     if method == "tools/list":
@@ -460,8 +575,15 @@ def reply(method, params):
     if method == "resources/templates/list":
         return {"resourceTemplates": []}
     if method == "resources/read" and params.get("uri") == VIEW["uri"]:
-        return {"contents": [{**VIEW, "text": page(),
-                "_meta": {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}}]}
+        return {
+            "contents": [
+                {
+                    **VIEW,
+                    "text": page(),
+                    "_meta": {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}},
+                }
+            ]
+        }
     raise KeyError
 
 
@@ -473,7 +595,10 @@ if __name__ == "__main__":
                 continue
             response = {"id": req["id"], "result": reply(req["method"], req.get("params") or {})}
         except KeyError:
-            response = {"id": req.get("id"), "error": {"code": -32601, "message": "Unknown method or resource."}}
+            response = {
+                "id": req.get("id"),
+                "error": {"code": -32601, "message": "Unknown method or resource."},
+            }
         except (ValueError, TypeError, AttributeError):
             response = {"id": None, "error": {"code": -32600, "message": "Invalid request."}}
         print(json.dumps({"jsonrpc": "2.0", **response}, separators=(",", ":")), flush=True)

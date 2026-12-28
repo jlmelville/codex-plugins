@@ -15,3 +15,6 @@ node_modules/
 *_files/
 *_cache/
 examples/*.html
+.venv/
+.ruff_cache/
+__pycache__/

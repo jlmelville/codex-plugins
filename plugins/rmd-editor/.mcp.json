@@ -4,9 +4,7 @@
       "command": "/bin/sh",
       "cwd": ".",
       "tool_timeout_sec": 100,
-      "args": [
-        "./start.sh"
-      ],
+      "args": ["./start.sh"],
       "env": {
         "NODE_OPTIONS": "",
         "NODE_PATH": ""

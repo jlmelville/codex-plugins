@@ -196,7 +196,10 @@ dependencies, and Pandoc. These installations can change independently.
 - `review.js` manages the comparison and undo history.
 - `find.js` provides the CodeMirror search panel and reveals folded matches.
 - `syntax.js` highlights the source and the editable passage in Rewrite.
-- `editor.html` holds the UI and styles. It displays output
+- `editor.html` lists the styles and scripts included in the desktop resource.
+  `editor.css` styles the interface. `host.js` manages the connection to Codex.
+- `mapping.js` matches rendered passages to the source and computes scroll
+  positions. `app.js` coordinates editing, saves and preview, displaying output
   in a sandboxed local frame with scripts, forms and remote assets blocked.
 
 [Desktop file API](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md#file-extension-entrypoint) · [Quarto render](https://quarto.org/docs/cli/render.html)

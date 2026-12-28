@@ -7,22 +7,27 @@ const review = (() => {
   const mode = new Compartment();
   const baseline = StateField.define({
     create: () => null,
-    update: (doc, tr) => tr.effects.find(e => e.is(updateOriginalDoc))?.value.doc ?? doc,
+    update: (doc, tr) => tr.effects.find((e) => e.is(updateOriginalDoc))?.value.doc ?? doc
   });
   const extensions = [
-    mode.of([]), baseline,
+    mode.of([]),
+    baseline,
     // Keep and Rewrite must undo even when the review decorations are hidden.
-    invertedEffects.of(tr => {
-      const effect = tr.effects.find(e => e.is(updateOriginalDoc));
+    invertedEffects.of((tr) => {
+      const effect = tr.effects.find((e) => e.is(updateOriginalDoc));
       const doc = tr.startState.field(baseline);
-      return effect && doc ? [updateOriginalDoc.of({ doc, changes: effect.value.changes.invert(doc) })] : [];
-    }),
+      return effect && doc
+        ? [updateOriginalDoc.of({ doc, changes: effect.value.changes.invert(doc) })]
+        : [];
+    })
   ];
 
-  function start(original) {
+  function startReview(original) {
     const doc = Text.of(original.split(/\r?\n/));
-    return { effects: updateOriginalDoc.of({ doc, changes: ChangeSet.empty(doc.length) }),
-      annotations: cm.state.Transaction.addToHistory.of(false) };
+    return {
+      effects: updateOriginalDoc.of({ doc, changes: ChangeSet.empty(doc.length) }),
+      annotations: cm.state.Transaction.addToHistory.of(false)
+    };
   }
 
   // A character diff can match "The" in a deleted line against "There"
@@ -43,16 +48,22 @@ const review = (() => {
   // source offsets. Never normalise whitespace in Markdown, math or R chunks.
   function wordDiff(a, b) {
     const ranges = cm.merge.diff(a, b, { scanLimit: 1000, timeout: 80 });
-    const word = c => c && /[\p{L}\p{M}\p{N}_]/u.test(c);
+    const word = (c) => c && /[\p{L}\p{M}\p{N}_]/u.test(c);
     let start = 0;
     return ranges.map((range, i) => {
       let { fromA, toA, fromB, toB } = alignLine(range, a, b, start);
       const limit = ranges[i + 1]?.fromA ?? a.length;
       if (word(a[fromA]) || word(b[fromB])) {
-        while (fromA > start && word(a[fromA - 1])) { fromA--; fromB--; }
+        while (fromA > start && word(a[fromA - 1])) {
+          fromA--;
+          fromB--;
+        }
       }
       if (word(a[toA - 1]) || word(b[toB - 1])) {
-        while (toA < limit && word(a[toA])) { toA++; toB++; }
+        while (toA < limit && word(a[toA])) {
+          toA++;
+          toB++;
+        }
       }
       start = toA;
       return new cm.merge.Change(fromA, toA, fromB, toB);
@@ -61,12 +72,18 @@ const review = (() => {
 
   function toggle(state, enabled, compact, controls) {
     const original = state.field(baseline);
-    const extension = enabled ? unifiedMergeView({
-      original, allowInlineDiffs: true, syntaxHighlightDeletions: false, gutter: false,
-      mergeControls: state.readOnly ? false : controls,
-      diffConfig: { override: wordDiff },
-      collapseUnchanged: compact && !original.eq(state.doc) ? { margin: 4, minSize: 6 } : undefined,
-    }) : [];
+    const extension = enabled
+      ? unifiedMergeView({
+          original,
+          allowInlineDiffs: true,
+          syntaxHighlightDeletions: false,
+          gutter: false,
+          mergeControls: state.readOnly ? false : controls,
+          diffConfig: { override: wordDiff },
+          collapseUnchanged:
+            compact && !original.eq(state.doc) ? { margin: 4, minSize: 6 } : undefined
+        })
+      : [];
     return { effects: mode.reconfigure(extension) };
   }
 
@@ -78,15 +95,21 @@ const review = (() => {
     // CodeMirror chunks include surrounding lines and can extend past EOF.
     // Work on the actual changed characters, even for deletion of the final line.
     const original = state.field(baseline);
-    let first = chunk.changes[0], last = chunk.changes.at(-1);
+    let first = chunk.changes[0],
+      last = chunk.changes.at(-1);
     // CodeMirror may shift a whole line again for display if the next line
     // repeats it verbatim as a prefix. Keep the action on the original line.
     if (first === last && first.fromA > 0) {
-      first = last = alignLine(first, original.sliceString(chunk.fromA, chunk.fromA + first.toA),
-        state.sliceDoc(chunk.fromB, chunk.fromB + first.toB));
+      first = last = alignLine(
+        first,
+        original.sliceString(chunk.fromA, chunk.fromA + first.toA),
+        state.sliceDoc(chunk.fromB, chunk.fromB + first.toB)
+      );
     }
-    const a = chunk.fromA + first.fromA, b = chunk.fromB + first.fromB;
-    const endA = chunk.fromA + last.toA, endB = chunk.fromB + last.toB;
+    const a = chunk.fromA + first.fromA,
+      b = chunk.fromB + first.fromB;
+    const endA = chunk.fromA + last.toA,
+      endB = chunk.fromB + last.toB;
     const before = original.sliceString(a, endA);
     const after = state.sliceDoc(b, endB);
     return { a, b, endA, endB, before, after };
@@ -98,8 +121,11 @@ const review = (() => {
     const seed = after || before;
     const leading = seed.match(/^\s*/)[0];
     const trailing = seed.slice(leading.length).match(/\s*$/)[0];
-    return { text: seed.slice(leading.length, seed.length - trailing.length), offset: leading.length,
-      wrap: text => leading + text + trailing };
+    return {
+      text: seed.slice(leading.length, seed.length - trailing.length),
+      offset: leading.length,
+      wrap: (text) => leading + text + trailing
+    };
   }
 
   function resolve(state, chunk, action, rewrite) {
@@ -119,5 +145,14 @@ const review = (() => {
     }
     return result;
   }
-  return { extensions, start, toggle, chunks, passage, rewriteText, resolve, baseline };
+  return {
+    extensions,
+    start: startReview,
+    toggle,
+    chunks,
+    passage,
+    rewriteText,
+    resolve,
+    baseline
+  };
 })();

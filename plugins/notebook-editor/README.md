@@ -134,7 +134,11 @@ results. The helper renders up to four Markdown cells concurrently and
 rereads the notebook for each additional part so it can detect changes
 without keeping a file cache.
 
-The editor shares the review logic in `review.js` with
+The template lists the scripts in load order. The session holds the cells
+and file revision. The application connects Find, Review and Preview to one
+navigation function so every route can reveal a folded match.
+
+The editor shares `host.js` and `review.js` with
 [R Markdown Editor](../rmd-editor/). Each plugin ships its own copy.
 See the [dependency review and build instructions](../../tools/codemirror/)
 for the Python highlighter, locked packages and MIT notices, and the

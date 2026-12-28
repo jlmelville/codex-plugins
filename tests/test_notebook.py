@@ -1,12 +1,12 @@
 """Exercise the registered launcher with real files, Git and Pandoc."""
+
 import json
-from pathlib import Path
+import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / ".agents/plugins/marketplace.json").read_bytes())
@@ -15,7 +15,9 @@ PLUGIN = ROOT / ENTRY["source"]["path"]
 MANIFEST = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_bytes())
 SERVER = json.loads((PLUGIN / MANIFEST["mcpServers"]).read_bytes())["mcpServers"][ENTRY["name"]]
 COMMAND = [SERVER["command"], *SERVER["args"]]
-FIXTURE = r'''{
+if os.environ.get("CI_NETNS") == "1":
+    COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", str(ROOT / "tests/ci_notebook.py")]
+FIXTURE = r"""{
  "metadata":{"source":"leave this alone"},
  "cells":[
    {"metadata":{"source":"leave this alone"},"source":"One \u03b1","cell_type":"markdown","id":"a"},
@@ -29,7 +31,7 @@ FIXTURE = r'''{
    {"cell_type":"markdown","metadata":{"editable":false},"source":"Locked"},
    {"cell_type":"raw","metadata":{},"source":"Raw"}
  ],"nbformat":4,"nbformat_minor":2
-}'''
+}"""
 
 
 class TestNotebook(unittest.TestCase):
@@ -42,8 +44,13 @@ class TestNotebook(unittest.TestCase):
         self.file.chmod(0o640)
         self.install = self.file.parent / "plugin"
         shutil.copytree(PLUGIN, self.install)
-        self.process = subprocess.Popen(COMMAND, cwd=self.install / SERVER["cwd"], text=True,
-                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.process = subprocess.Popen(
+            COMMAND,
+            cwd=self.install / SERVER["cwd"],
+            text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
         self.addCleanup(self.close)
         self.info = self.rpc("initialize", {})["serverInfo"]
 
@@ -62,23 +69,34 @@ class TestNotebook(unittest.TestCase):
         return json.loads(line)["result"]
 
     def tool(self, name="read_notebook_cells", args=None, path=None):
-        return self.rpc("tools/call", {"name": name, "arguments": args or {},
-                        "_meta": {"openai/resource": {"path": str(path or self.file)}}})
+        return self.rpc(
+            "tools/call",
+            {
+                "name": name,
+                "arguments": args or {},
+                "_meta": {"openai/resource": {"path": str(path or self.file)}},
+            },
+        )
 
     def write(self, revision, *edits, **extra):
-        return self.tool("save_notebook_markdown",
-                         {"revision": revision, "edits": [{"index": i, "text": value}
-                          for i, value in edits], **extra})
+        return self.tool(
+            "save_notebook_markdown",
+            {
+                "revision": revision,
+                "edits": [{"index": i, "text": value} for i, value in edits],
+                **extra,
+            },
+        )
 
     def test_registration_and_omitted_output(self):
         self.assertEqual(self.info, {"name": ENTRY["name"], "version": MANIFEST["version"]})
-        self.assertEqual((PLUGIN / "review.js").read_bytes(),
-                         (ROOT / "plugins/rmd-editor/review.js").read_bytes())
         tools = self.rpc("tools/list", {})["tools"]
         for tool in tools:
             self.assertEqual(tool["_meta"]["ui"]["visibility"], ["app"])
         self.assertEqual(tools[0]["_meta"]["openai/ui"]["entrypoints"][0]["extensions"], [".ipynb"])
-        html = self.rpc("resources/read", {"uri": tools[0]["_meta"]["ui"]["resourceUri"]})["contents"][0]["text"]
+        html = self.rpc("resources/read", {"uri": tools[0]["_meta"]["ui"]["resourceUri"]})[
+            "contents"
+        ][0]["text"]
         self.assertIn((PLUGIN / "vendor/codemirror.js").read_text(), html)
         result = self.tool()
         self.assertEqual(result["content"], [])
@@ -91,8 +109,14 @@ class TestNotebook(unittest.TestCase):
         # Codex can delete the server's working directory while a tab is open.
         shutil.rmtree(self.install)
         shutil.copytree(PLUGIN, self.install)
-        (self.install / "literal.lua").write_text('function Str(el) return pandoc.Str("reinstalled") end')
-        args = {"revision": self.tool()["_meta"]["revision"], "sources": ["Before"], "includeOutputs": False}
+        (self.install / "literal.lua").write_text(
+            'function Str(el) return pandoc.Str("reinstalled") end'
+        )
+        args = {
+            "revision": self.tool()["_meta"]["revision"],
+            "sources": ["Before"],
+            "includeOutputs": False,
+        }
         result = self.tool("preview_notebook", args)
         self.assertIn("reinstalled", result["_meta"]["html"][0])
 
@@ -101,7 +125,11 @@ class TestNotebook(unittest.TestCase):
         self.file.write_bytes(original)
         data = self.tool()["_meta"]
         cells = [c for c in data["cells"] if c["editable"]]
-        args = {"revision": data["revision"], "sources": [c["text"] for c in cells], "includeOutputs": True}
+        args = {
+            "revision": data["revision"],
+            "sources": [c["text"] for c in cells],
+            "includeOutputs": True,
+        }
         result = self.tool("preview_notebook", args)
         self.assertNotIn("isError", result, result.get("content"))
         preview = result["_meta"]
@@ -113,24 +141,32 @@ class TestNotebook(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), original.replace(b"winds around", b"turns around"))
 
     def test_preview_math_and_stored_outputs(self):
-        png = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
-               "+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        png = (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+            "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
         book = json.loads(FIXTURE)
         outputs = book["cells"][1]["outputs"]
-        outputs[0]["data"].update({"image/png": [png[:30] + "\n", png[30:]],
-                                   "text/plain": "duplicate"})
+        outputs[0]["data"].update(
+            {"image/png": [png[:30] + "\n", png[30:]], "text/plain": "duplicate"}
+        )
         outputs.append({"output_type": "stream", "text": ["a\n", "b"]})
         original = json.dumps(book).encode()
         self.file.write_bytes(original)
         rev = self.tool()["_meta"]["revision"]
-        args = {"revision": rev, "sources": ["Draft $x$.\n\n$$x^2$$", "<script>bad()</script>"],
-                "includeOutputs": True}
+        args = {
+            "revision": rev,
+            "sources": ["Draft $x$.\n\n$$x^2$$", "<script>bad()</script>"],
+            "includeOutputs": True,
+        }
         result = self.tool("preview_notebook", args)
         self.assertEqual(result["content"], [])
         self.assertNotIn("secretOutput", str(result))
         meta = result["_meta"]
-        self.assertEqual(meta["outputs"], [{"index": 1, "width": 1, "height": 1, "png": png},
-                                           {"index": 1, "text": "a\nb"}])
+        self.assertEqual(
+            meta["outputs"],
+            [{"index": 1, "width": 1, "height": 1, "png": png}, {"index": 1, "text": "a\nb"}],
+        )
         self.assertEqual(meta["html"][0].count("<math "), 2)
         self.assertIn('display="block"', meta["html"][0])
         self.assertNotIn("<script>", meta["html"][1])
@@ -146,8 +182,14 @@ class TestNotebook(unittest.TestCase):
 
         def git(*args):
             return subprocess.check_output(
-                ["/usr/bin/git", *args], cwd=root,
-                env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"})
+                ["/usr/bin/git", *args],
+                cwd=root,
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "GIT_CONFIG_GLOBAL": "/dev/null",
+                    "GIT_CONFIG_NOSYSTEM": "1",
+                },
+            )
 
         def review():
             return self.tool("review_notebook", {"revision": self.tool()["_meta"]["revision"]})
@@ -159,10 +201,23 @@ class TestNotebook(unittest.TestCase):
             item["id"] = str(i)
         self.file.write_text(json.dumps(book))
         git("add", "--", self.file.name)
-        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Baseline")
+        git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "Baseline",
+        )
         old = book["cells"]
-        book["cells"] = [old[2], old[1], old[0], old[4],
-                         {"cell_type": "markdown", "id": "new", "source": "A new cell"}]
+        book["cells"] = [
+            old[2],
+            old[1],
+            old[0],
+            old[4],
+            {"cell_type": "markdown", "id": "new", "source": "A new cell"},
+        ]
         old[2]["source"] = "Edited"
         changed = json.dumps(book).encode()
         self.file.write_bytes(changed)
@@ -174,15 +229,22 @@ class TestNotebook(unittest.TestCase):
         self.assertNotIn("print(42)", str(result))
         meta = result["_meta"]
         self.assertEqual(meta["revision"], git("rev-parse", "HEAD").decode().strip())
-        self.assertEqual(meta["originals"], [{"index": 0, "text": "Old\r\ntext"},
-                                            {"index": 2, "text": "One α"},
-                                            {"index": 3, "text": "Locked"}])
+        self.assertEqual(
+            meta["originals"],
+            [
+                {"index": 0, "text": "Old\r\ntext"},
+                {"index": 2, "text": "One α"},
+                {"index": 3, "text": "Locked"},
+            ],
+        )
         self.assertEqual(meta["added"], [4])
         self.assertEqual(meta["removed"], [{"index": 3, "text": ""}])
         self.assertEqual(before, git("write-tree"))
         self.assertEqual(changed, self.file.read_bytes())
         rev = self.tool()["_meta"]["revision"]
-        self.assertTrue(self.tool("review_notebook", {"revision": rev, "path": str(root)})["isError"])
+        self.assertTrue(
+            self.tool("review_notebook", {"revision": rev, "path": str(root)})["isError"]
+        )
         old[2]["id"] = "0"
         self.file.write_text(json.dumps(book))
         self.assertTrue(review()["isError"])
@@ -200,7 +262,9 @@ class TestNotebook(unittest.TestCase):
         outputs.append({"output_type": "stream", "text": text})
         self.file.write_text(json.dumps(book))
         rev = self.tool()["_meta"]["revision"]
-        page = self.tool("preview_notebook", {"revision": rev, "sources": [], "includeOutputs": True})
+        page = self.tool(
+            "preview_notebook", {"revision": rev, "sources": [], "includeOutputs": True}
+        )
         parts = []
         while True:
             self.assertLess(len(json.dumps(page)) + 128, 16 * 1024 * 1024)
@@ -229,8 +293,12 @@ class TestNotebook(unittest.TestCase):
         old = self.tool()["_meta"]["revision"]
         value = '}" \u03b2 <script> \\sum\n🐈'
         result = self.write(old, (0, value), (2, "Now\ntext"), (3, "New"))
-        expected = self.raw.replace(br'"One \u03b1"', json.dumps(value, ensure_ascii=False).encode())
-        expected = expected.replace(br'"Old\r\n"', br'"Now\r\n"').replace(b'"source":[]', b'"source":["New"]')
+        expected = self.raw.replace(
+            rb'"One \u03b1"', json.dumps(value, ensure_ascii=False).encode()
+        )
+        expected = expected.replace(rb'"Old\r\n"', rb'"Now\r\n"').replace(
+            b'"source":[]', b'"source":["New"]'
+        )
         self.assertEqual(self.file.read_bytes(), expected)
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o640)
         read = self.tool()["_meta"]
@@ -270,21 +338,16 @@ class TestNotebook(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), self.raw)
 
     def test_rejects_invalid_or_ambiguous_input(self):
-        for text in ["{", "{}", '{"cells":[],"nbformat":3}',
-                     FIXTURE.replace('"source":[]', '"source":[],"source":"conflict"')]:
+        for text in [
+            "{",
+            "{}",
+            '{"cells":[],"nbformat":3}',
+            FIXTURE.replace('"source":[]', '"source":[],"source":"conflict"'),
+        ]:
             self.file.write_text(text)
             self.assertTrue(self.tool()["isError"])
             self.assertEqual(self.file.read_text(), text)
 
 
 if __name__ == "__main__":
-    if "--ci-netns" in sys.argv:
-        # The workflow isolates the suite before Python starts. Check that
-        # constraint before launching the same server directly inside it.
-        import os
-        import socket
-        if os.geteuid() == 0 or {name for _, name in socket.if_nameindex()} != {"lo"}:
-            sys.exit("CI must run unprivileged in a loopback-only network namespace.")
-        sys.argv.remove("--ci-netns")
-        COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", "./server.py"]
     unittest.main()

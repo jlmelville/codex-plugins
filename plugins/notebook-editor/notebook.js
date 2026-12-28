@@ -1,37 +1,37 @@
-// All routes into the source (search, review, preview and the cell menu)
-// expose the containing cell and any collapsed lines before scrolling.
-function reveal(cell, from = 0, to = from, focus = true) {
-  notebook.expose(cell);
-  activeCell = cell;
-  const view = cell.view, selection = cm.state.EditorSelection.single(from, to);
-  const effects = [EditorView.scrollIntoView(selection.main, {y: 'center'})];
-  const block = view.lineBlockAt(from);
-  if (block.widget) effects.push(cm.merge.uncollapseUnchanged.of(block.from));
-  view.dispatch({selection, effects, userEvent: 'select'});
-  if (focus) view.focus();
-  preview.follow(cell);
-}
-
-const notebook = (() => {
-  const button = $('#review'), bar = $('#reviewBar'), compact = $('#compact');
-  const dialog = $('#rewrite'), panel = $('#structural'), structure = $('#structure');
-  const expanded = new Set(), undoOrder = [];
-  let started = false, updating = false;
+// eslint-disable-next-line max-lines-per-function -- Per-tab scope for the nested handlers.
+function mountNotebook(reveal, call) {
+  const button = $('#review'),
+    bar = $('#reviewBar'),
+    compact = $('#compact');
+  const dialog = $('#rewrite'),
+    panel = $('#structural'),
+    structure = $('#structure');
+  const expanded = new Set(),
+    undoOrder = [];
+  let started = false,
+    updating = false;
 
   function changes() {
-    return Array.from(cells.values()).flatMap(cell =>
-      review.chunks(cell.view.state).map(chunk => ({cell, chunk})));
+    return Array.from(cells.values()).flatMap((cell) =>
+      review.chunks(cell.view.state).map((chunk) => ({ cell, chunk }))
+    );
   }
 
   function jump(direction) {
     const list = changes();
     if (!list.length) return;
-    const index = activeCell?.index ?? -1, pos = activeCell?.view.state.selection.main.head ?? -1;
-    const target = direction < 0
-      ? list.findLast(t => t.cell.index < index || (t.cell.index === index && t.chunk.fromB < pos)) ?? list.at(-1)
-      : direction > 0
-        ? list.find(t => t.cell.index > index || (t.cell.index === index && t.chunk.fromB > pos)) ?? list[0]
-        : list[0];
+    const index = activeCell?.index ?? -1,
+      pos = activeCell?.view.state.selection.main.head ?? -1;
+    const target =
+      direction < 0
+        ? (list.findLast(
+            (t) => t.cell.index < index || (t.cell.index === index && t.chunk.fromB < pos)
+          ) ?? list.at(-1))
+        : direction > 0
+          ? (list.find(
+              (t) => t.cell.index > index || (t.cell.index === index && t.chunk.fromB > pos)
+            ) ?? list[0])
+          : list[0];
     reveal(target.cell, target.chunk.fromB);
   }
 
@@ -45,8 +45,8 @@ const notebook = (() => {
       group = [];
       const toggle = document.createElement('button');
       toggle.className = 'fold';
-      toggle.textContent = 'Show ' + run.length + ' unchanged Markdown ' +
-        (run.length === 1 ? 'cell' : 'cells');
+      toggle.textContent =
+        'Show ' + run.length + ' unchanged Markdown ' + (run.length === 1 ? 'cell' : 'cells');
       toggle.onclick = () => {
         for (const item of run) expanded.add(item);
         fold();
@@ -54,7 +54,8 @@ const notebook = (() => {
       run[0].row.before(toggle);
     }
     for (const cell of cells.values()) {
-      cell.row.hidden = enabled && !expanded.has(cell) && !cell.added && !review.chunks(cell.view.state).length;
+      cell.row.hidden =
+        enabled && !expanded.has(cell) && !cell.added && !review.chunks(cell.view.state).length;
       if (cell.row.hidden) group.push(cell);
       else flush();
     }
@@ -71,10 +72,12 @@ const notebook = (() => {
     $('#remaining').textContent = n ? n + ' left' : 'No pending edits';
     $('#previous').disabled = $('#next').disabled = !n;
     $('#undo').disabled = !undoOrder.length;
-    $('#undo').title = undoOrder.length ? 'Undo in cell ' + (undoOrder.at(-1).index + 1) : 'Nothing to undo';
+    $('#undo').title = undoOrder.length
+      ? 'Undo in cell ' + (undoOrder.at(-1).index + 1)
+      : 'Nothing to undo';
   }
 
-  function onEdit(cell, change) {
+  function trackUndo(cell, change) {
     const depth = cm.commands.undoDepth(change.state);
     const prior = cm.commands.undoDepth(change.startState);
     if (depth > prior) undoOrder.push(cell);
@@ -82,9 +85,13 @@ const notebook = (() => {
       const index = undoOrder.lastIndexOf(cell);
       if (index >= 0) undoOrder.splice(index, 1);
     }
+    return depth !== prior;
+  }
+  function onEdit(cell, change) {
+    const historyChanged = trackUndo(cell, change);
     if (bar.hidden || updating) return;
     if (change.transactions.length || change.viewportChanged) labelChanges(cell);
-    if (change.docChanged || depth !== prior) {
+    if (change.docChanged || historyChanged) {
       count();
       if (compact.checked && !review.chunks(change.state).length && !expanded.has(cell)) {
         // Keep a cell visible when the writer types it back to its original text.
@@ -110,24 +117,32 @@ const notebook = (() => {
 
   function editPassage(cell, chunk) {
     const state = cell.view.state;
-    const {a, b, before, after} = review.passage(state, chunk);
+    const { a, b, before, after } = review.passage(state, chunk);
     const title = !after ? 'Rewrite deleted text' : before ? 'Rewrite change' : 'Rewrite addition';
     $('#rewriteTitle').textContent = title + ' · Cell ' + (cell.index + 1);
     $('#rewriteOriginal').hidden = !before || !after;
     $('#rewriteOriginal').textContent = before ? 'Original\n' + before : '';
-    const {text, offset, wrap} = review.rewriteText(before, after);
+    const { text, offset, wrap } = review.rewriteText(before, after);
     const doc = after ? state.doc : state.field(review.baseline);
     const from = (after ? b : a) + offset;
     const apply = $('#applyRewrite');
     const box = new EditorView({
-      parent: $('#rewriteText'), doc: text, extensions: [
-        EditorView.contentAttributes.of({'aria-label': title, spellcheck: 'false', autocorrect: 'off'}),
-        EditorView.lineWrapping, history(), keymap.of([...historyKeymap, ...standardKeymap]),
-        rmdSyntax.fragment(doc, from, from + text.length),
-        EditorView.updateListener.of(tr => {
-          if (tr.docChanged) apply.disabled = !tr.state.doc.toString().trim();
+      parent: $('#rewriteText'),
+      doc: text,
+      extensions: [
+        EditorView.contentAttributes.of({
+          'aria-label': title,
+          spellcheck: 'false',
+          autocorrect: 'off'
         }),
-      ],
+        EditorView.lineWrapping,
+        editHistory(),
+        keymap.of([...historyKeymap, ...standardKeymap]),
+        rmdSyntax.fragment(doc, from, from + text.length),
+        EditorView.updateListener.of((tr) => {
+          if (tr.docChanged) apply.disabled = !tr.state.doc.toString().trim();
+        })
+      ]
     });
     apply.disabled = !text.trim();
     apply.onclick = () => {
@@ -135,7 +150,10 @@ const notebook = (() => {
       dialog.close();
       decide(cell, chunk, 'rewrite', wrap(value));
     };
-    dialog.onclose = () => { apply.onclick = null; box.destroy(); };
+    dialog.onclose = () => {
+      apply.onclick = null;
+      box.destroy();
+    };
     dialog.showModal();
     box.focus();
   }
@@ -151,10 +169,12 @@ const notebook = (() => {
       const control = document.createElement('button');
       control.type = 'button';
       control.dataset.action = action;
-      control.textContent = { keep: 'Keep', rewrite: 'Rewrite', restore: 'Restore original' }[action];
+      control.textContent = { keep: 'Keep', rewrite: 'Rewrite', restore: 'Restore original' }[
+        action
+      ];
       control.onclick = () => {
         const pos = editor.posAtDOM(control);
-        const chunk = review.chunks(editor.state).find(c => c.fromB === pos);
+        const chunk = review.chunks(editor.state).find((c) => c.fromB === pos);
         if (!chunk) return;
         if (action === 'rewrite') editPassage(cell, chunk);
         else decide(cell, chunk, action);
@@ -168,7 +188,7 @@ const notebook = (() => {
   // Label the mounted ones after layout, including newly scrolled-in passages.
   function labelChanges(cell) {
     const editor = cell.view;
-    const byStart = new Map(review.chunks(editor.state).map(chunk => [chunk.fromB, chunk]));
+    const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
     for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
       const chunk = byStart.get(editor.posAtDOM(row));
       if (!chunk) continue;
@@ -179,13 +199,15 @@ const notebook = (() => {
       if (!marker || marker.textContent === label) continue;
       marker.textContent = label;
       row.querySelector('[data-action=keep]').textContent = after ? 'Keep' : 'Keep deletion';
-      row.querySelector('[data-action=restore]').textContent = before ? 'Restore original' : 'Remove addition';
+      row.querySelector('[data-action=restore]').textContent = before
+        ? 'Restore original'
+        : 'Remove addition';
     }
   }
 
   // Whole cells can be inspected here. Writing is confined to the existing
   // Markdown sources, including for a notebook whose structure has changed.
-  function cellChanges({added, removed}) {
+  function cellChanges({ added, removed }) {
     const total = added.length + removed.length;
     if (!total) return;
     structure.hidden = false;
@@ -218,7 +240,7 @@ const notebook = (() => {
     let data;
     const compare = $('#compare');
     try {
-      data = await call('review_notebook', {revision});
+      data = await call('review_notebook', { revision });
       compare.textContent = 'Git · ' + data.revision.slice(0, 8);
       compare.title = 'Markdown in matching cells at the start of review';
       cellChanges(data);
@@ -226,7 +248,7 @@ const notebook = (() => {
       compare.textContent = 'Compared with text at open';
       compare.title = error.message;
     }
-    const originals = new Map(data?.originals.map(item => [item.index, item.text]));
+    const originals = new Map(data?.originals.map((item) => [item.index, item.text]));
     let changed = false;
     for (const cell of cells.values()) {
       const text = (originals.get(cell.index) ?? cell.opened).replace(/\r\n?/g, '\n');
@@ -246,7 +268,9 @@ const notebook = (() => {
     expanded.clear();
     for (const cell of cells.values()) {
       const view = cell.view;
-      view.dispatch(review.toggle(view.state, enabled, compact.checked, type => controls(cell, type)));
+      view.dispatch(
+        review.toggle(view.state, enabled, compact.checked, (type) => controls(cell, type))
+      );
       if (enabled) labelChanges(cell);
     }
     updating = false;
@@ -258,8 +282,11 @@ const notebook = (() => {
   button.onclick = async () => {
     if (!started) {
       button.disabled = true;
-      try { await start(); }
-      finally { button.disabled = false; }
+      try {
+        await start();
+      } finally {
+        button.disabled = false;
+      }
     }
     show(bar.hidden);
   };
@@ -270,23 +297,33 @@ const notebook = (() => {
     const cell = undoOrder.at(-1);
     if (cell && cm.commands.undo(cell.view)) reveal(cell, cell.view.state.selection.main.head);
   };
-  document.addEventListener('keydown', event => {
-    if (event.isComposing || $('#zoom').open) return;
-    if (dialog.open) {
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isComposing || $('#zoom').open) return;
+      if (dialog.open) {
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          $('#applyRewrite').click();
+        }
+      } else if (event.key === 'F7' && !bar.hidden) {
         event.preventDefault();
-        $('#applyRewrite').click();
-      }
-    } else if (event.key === 'F7' && !bar.hidden) {
-      event.preventDefault();
-      jump(event.shiftKey ? -1 : 1);
-    } else if (event.ctrlKey && (event.key === 'Home' || event.key === 'End') &&
-               event.target.closest('#cells')) {
+        jump(event.shiftKey ? -1 : 1);
+      } else handleCellJump(event);
+    },
+    true
+  );
+  function handleCellJump(event) {
+    if (
+      event.ctrlKey &&
+      (event.key === 'Home' || event.key === 'End') &&
+      event.target.closest('#cells')
+    ) {
       event.preventDefault();
       const last = event.key === 'End';
       const cell = Array.from(cells.values()).at(last ? -1 : 0);
       if (cell) reveal(cell, last ? cell.view.state.doc.length : 0);
     }
-  }, true);
-  return {onEdit, expose};
-})();
+  }
+  return { onEdit, expose };
+}

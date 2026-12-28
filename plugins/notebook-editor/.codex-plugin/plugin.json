@@ -1,6 +1,6 @@
 {
   "name": "notebook-editor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Find, edit and review notebook Markdown with a live preview of math and stored plots. No cell execution.",
   "mcpServers": "./.mcp.json",
   "interface": {

@@ -6,17 +6,19 @@ function findMatches(state) {
   function count({ from, to }) {
     if (!query.valid) return '';
     if (!hits.length) return 'No matches';
-    const i = hits.findIndex(hit => hit.from === from && hit.to === to);
-    return i < 0 ? hits.length + (hits.length === 1 ? ' match' : ' matches')
-      : (i + 1) + ' of ' + hits.length;
+    const i = hits.findIndex((hit) => hit.from === from && hit.to === to);
+    return i < 0
+      ? hits.length + (hits.length === 1 ? ' match' : ' matches')
+      : i + 1 + ' of ' + hits.length;
   }
   function jump(view, direction) {
     if (!hits.length) return;
     const selection = view.state.selection.main;
     const start = direction === 0 ? selection.from : selection.to;
-    const hit = direction < 0
-      ? hits.findLast(h => h.to <= selection.from) ?? hits.at(-1)
-      : hits.find(h => h.from >= start) ?? hits[0];
+    const hit =
+      direction < 0
+        ? (hits.findLast((h) => h.to <= selection.from) ?? hits.at(-1))
+        : (hits.find((h) => h.from >= start) ?? hits[0]);
     const selectionMatch = cm.state.EditorSelection.single(hit.from, hit.to);
     // The merge view expects the start of its collapsed block, which may
     // be far outside the viewport. Reveal and scroll in one transaction.
@@ -29,8 +31,15 @@ function findMatches(state) {
 }
 
 const finder = (() => {
-  const { search, getSearchQuery, setSearchQuery, SearchQuery,
-    openSearchPanel, closeSearchPanel, searchPanelOpen } = cm.search;
+  const {
+    search,
+    getSearchQuery,
+    setSearchQuery,
+    SearchQuery,
+    openSearchPanel,
+    closeSearchPanel,
+    searchPanelOpen
+  } = cm.search;
 
   function toggle(view) {
     if (searchPanelOpen(view.state)) {
@@ -43,8 +52,10 @@ const finder = (() => {
 
   function createPanel(view) {
     const dom = document.querySelector('#findTemplate').content.firstElementChild.cloneNode(true);
-    const field = dom.querySelector('input'), count = dom.querySelector('output');
-    const prev = dom.querySelector('[data-prev]'), next = dom.querySelector('[data-next]');
+    const field = dom.querySelector('input'),
+      count = dom.querySelector('output');
+    const prev = dom.querySelector('[data-prev]'),
+      next = dom.querySelector('[data-next]');
     let results, timer;
     function refresh() {
       results = findMatches(view.state);
@@ -65,7 +76,7 @@ const finder = (() => {
       if (!results.empty) timer = setTimeout(() => results.jump(view, 0), 150);
     };
     field.onblur = () => clearTimeout(timer);
-    field.onkeydown = event => {
+    field.onkeydown = (event) => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       move(event.shiftKey ? -1 : 1);
@@ -74,22 +85,25 @@ const finder = (() => {
     next.onclick = () => move(1);
     dom.querySelector('[data-close]').onclick = () => toggle(view);
     return {
-      dom, top: true,
+      dom,
+      top: true,
       mount() {
-        findButton.setAttribute('aria-expanded', 'true');
+        document.querySelector('#find').setAttribute('aria-expanded', 'true');
         field.value = getSearchQuery(view.state).search;
         refresh();
         field.focus();
         field.select();
       },
       update(change) {
-        if (change.docChanged || getSearchQuery(change.startState) !== getSearchQuery(change.state)) refresh();
-        else if (change.selectionSet) count.textContent = results.count(change.state.selection.main);
+        if (change.docChanged || getSearchQuery(change.startState) !== getSearchQuery(change.state))
+          refresh();
+        else if (change.selectionSet)
+          count.textContent = results.count(change.state.selection.main);
       },
       destroy() {
         clearTimeout(timer);
-        findButton.setAttribute('aria-expanded', 'false');
-      },
+        document.querySelector('#find').setAttribute('aria-expanded', 'false');
+      }
     };
   }
   return { toggle, extension: search({ literal: true, createPanel }) };

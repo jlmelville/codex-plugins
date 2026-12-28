@@ -182,34 +182,70 @@ After a manual update or removal, save any open drafts and restart the app.
 
 ## Development
 
-Edit [the plugin sources](plugins/) in a Git checkout. Run these checks from
-the repository root with Node 24, ShellCheck and the [notebook preview
-requirements](plugins/notebook-editor/README.md#requirements).
+Edit the [plugin sources](plugins/) in a checkout. Installed editors have no
+npm install step. The following tools are for contributors only.
+
+Use Node 24.8 or newer, npm 11, Python 3 with venv, ShellCheck, shfmt, Chrome
+and a Pandoc executable on the PATH. The launcher also needs the [platform prerequisites](#install).
+The standalone R Markdown runtime is still checked on Node 24.0.0.
+From the repository root, set up an isolated environment for Ruff and Air.
 
 ```sh
-node --test tests/*.test.mjs
-/usr/bin/python3 -I -B -S tests/test_notebook.py -v
-shellcheck -s sh plugins/*/*.sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install --only-binary=:all: -r tools/requirements-check.txt
+npm ci --ignore-scripts
+npm ci --prefix tools/codemirror --ignore-scripts
+npm run check
 ```
 
-The R Markdown tests start the configured server and check editor registration,
-the UI resource, Git comparisons, review decisions, undo, Find, syntax
-highlighting and preview input validation. A test keeps the server open
-across a simulated reinstall. It runs `cat` in place of the
-sandbox launcher to check which preview script the child process finds.
-The notebook tests exercise Markdown-only saves, conflicts, Git comparison,
-large outputs and a real Pandoc preview across a reinstall. Locally they
-use the installed launch command. GitHub's Ubuntu runner blocks unprivileged
-user namespaces, so CI isolates the whole suite in one network namespace
-and runs the Python server as the runner user. Use the examples above to
-check desktop editing and rendering.
+On a Linux machine without Chrome, use the locked Playwright CLI to install
+Chromium with `./node_modules/.bin/playwright install chromium` and set
+`CHROMIUM_CHANNEL=chromium` for the browser tests.
 
-CI also rebuilds both vendored CodeMirror bundles and license notices from
-the lockfile and compares them byte for byte. See the
-[dependency review](tools/codemirror/) to repeat that check locally.
+| Command | Scope |
+| --- | --- |
+| `npm run format` | Format the web, Python, R and shell sources in place |
+| `npm run format:check` | Check formatting without rewriting files |
+| `npm run lint` | ESLint, editor script dependencies, HTML validation, Stylelint, Ruff and ShellCheck |
+| `npm run metrics` | Inspect dependencies and the most complex functions in each browser UI |
+| `npm run check:vendor` | Rebuild both bundles and license notices in memory and compare them byte for byte |
+| `npm run test:node` | R Markdown launcher, protocol, review, Find, highlighting and reinstall checks |
+| `npm run test:notebook` | Real notebooks, Git, conditional saves, large outputs, Pandoc and reinstall checks |
+| `npm run test:browser` | Drive both editors in headless Chrome with disposable Git files |
+| `TEST_QUARTO=1 npm run test:browser` | Exercise the full local [Quarto preview](plugins/rmd-editor/) on the trusted example |
+
+### How the checks work
+
+Each server assembles one offline HTML resource. ESLint checks the browser
+scripts together in template order and reports errors at their source files.
+The graph follows references between those scripts, starting at `app.js`.
+It catches missing files, unused scripts and cycles. It does not infer event
+flow or analyze vendored code. Use the complexity report to investigate
+responsibilities before introducing another layer.
+
+Browser tests use the real servers, Git, CodeMirror and temporary files.
+A small desktop fixture supplies file selection and versioned R Markdown
+writes. The default R Markdown test uses Pandoc on the saved file and adds
+active markup to test preview isolation. Notebook preview uses the real
+Pandoc pipeline and stored plot. The tests check exact saved bytes, conflicts,
+network requests and accessibility in the editor. They do not establish
+desktop permissions, full accessibility or pkgdown styling.
+
+CI runs the same checks with privileges dropped inside a Linux network
+namespace. Hosted Linux blocks the nested namespace used by the notebook
+launcher. A test-only launcher verifies isolation before starting Python.
+The runtime launchers remain unchanged by this workaround.
+
+The root lockfile owns developer tools. The [vendor build and review](tools/codemirror/)
+owns all shipped JavaScript dependencies. For tool updates, review lockfile
+changes and lifecycle scripts, run `npm audit` and `npm audit signatures`, then
+repeat the clean install and checks. Keep both dependency trees separate.
 
 For a local install, run `codex plugin marketplace add "$PWD"` from the
 checkout in a separate Codex profile. Reinstall after editing the source.
+Try the examples above in Codex to verify file routing, permission prompts
+and desktop rendering.
 
 ## License
 

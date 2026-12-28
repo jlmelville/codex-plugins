@@ -3,10 +3,15 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-const read = file => readFileSync('plugins/rmd-editor/' + file, 'utf8');
-const vendor = read('vendor/codemirror.js');
+const read = (file) => readFileSync('plugins/rmd-editor/' + file, 'utf8');
 const { cm, review, finder, findMatches } = runInNewContext(
-  [vendor, read('review.js'), read('find.js'), '({ cm, review, finder, findMatches })'].join('\n'));
+  [
+    read('vendor/codemirror.js'),
+    read('review.js'),
+    read('find.js'),
+    '({ cm, review, finder, findMatches })'
+  ].join('\n')
+);
 
 for (const editor of ['rmd-editor', 'notebook-editor']) {
   test(editor + ' offline bundle and notices cover the locked dependency tree', () => {
@@ -23,7 +28,10 @@ for (const editor of ['rmd-editor', 'notebook-editor']) {
       assert.equal(pin.license, 'MIT');
       assert.ok(!pin.hasInstallScript);
     }
-    assert.doesNotMatch(vendor, /<\/script|<!--|\b(?:fetch|eval|import|XMLHttpRequest|WebSocket)\s*\(/i);
+    assert.doesNotMatch(
+      vendor,
+      /<\/script|<!--|\b(?:fetch|eval|import|XMLHttpRequest|WebSocket)\s*\(/i
+    );
   });
 }
 
@@ -31,14 +39,32 @@ function session(original, draft, readOnly = false) {
   const view = {
     state: cm.state.EditorState.create({
       doc: draft,
-      extensions: [cm.commands.history(), review.extensions, finder.extension, cm.state.EditorState.readOnly.of(readOnly)],
+      extensions: [
+        cm.commands.history(),
+        review.extensions,
+        finder.extension,
+        cm.state.EditorState.readOnly.of(readOnly)
+      ]
     }),
-    dispatch: spec => { view.state = spec instanceof cm.state.Transaction ? spec.state : view.state.update(spec).state; },
-    apply(spec) { view.dispatch(spec); },
-    toggle(active) { view.apply(review.toggle(view.state, active, true, false)); },
-    get chunks() { return review.chunks(view.state); },
-    get text() { return view.state.doc.toString(); },
-    get baseline() { return view.state.field(review.baseline).toString(); },
+    dispatch: (spec) => {
+      view.state =
+        spec instanceof cm.state.Transaction ? spec.state : view.state.update(spec).state;
+    },
+    apply(spec) {
+      view.dispatch(spec);
+    },
+    toggle(active) {
+      view.apply(review.toggle(view.state, active, true, false));
+    },
+    get chunks() {
+      return review.chunks(view.state);
+    },
+    get text() {
+      return view.state.doc.toString();
+    },
+    get baseline() {
+      return view.state.field(review.baseline).toString();
+    }
   };
   view.apply(review.start(original));
   view.toggle(true);
@@ -68,7 +94,7 @@ test('Find navigates through real review folds, leaving unrelated folds and revi
   const original = gap + 'Needle\n' + gap + 'Original.\n' + gap + 'needle\n' + gap;
   const draft = original.replace('Original.', 'New wording.');
   const v = session(original, draft, true);
-  v.lineBlockAt = pos => foldedBlocks(v.state).find(b => b.from <= pos && pos <= b.to) ?? {};
+  v.lineBlockAt = (pos) => foldedBlocks(v.state).find((b) => b.from <= pos && pos <= b.to) ?? {};
   const matches = find(v, 'needle');
   assert.equal(foldedBlocks(v.state).length, 2);
   assert.equal(matches.count(v.state.selection.main), '2 matches');
@@ -108,7 +134,11 @@ test('a deleted paragraph can be kept, rewritten or restored, with undo and redo
     const box = review.rewriteText(passage.before, passage.after);
     assert.equal(box.text, 'Deleted text.');
     v.apply(review.resolve(v.state, chunk, action, box.wrap('My wording.')));
-    const expected = { keep: draft, rewrite: before.replace('Deleted text.', 'My wording.'), restore: before };
+    const expected = {
+      keep: draft,
+      rewrite: before.replace('Deleted text.', 'My wording.'),
+      restore: before
+    };
     assert.equal(v.text, expected[action]);
     assert.equal(v.baseline, v.text);
     assert.equal(v.chunks.length, 0);
@@ -129,10 +159,14 @@ test('Rewrite leaves a following paragraph with a shared prefix intact', () => {
     ['Intro.\n\n', 'The point is here.\n\n', 'There is more.\n'],
     ['', 'A comment.\n\n', 'Another paragraph.'],
     ['One.\n', 'Two.\n', 'Three.\n'],
-    ['Intro.\n\n', 'One\n\n', 'One more.\n'],
+    ['Intro.\n\n', 'One\n\n', 'One more.\n']
   ]) {
-    const longer = lead + added + next, shorter = lead + next;
-    for (const [before, draft] of [[longer, shorter], [shorter, longer]]) {
+    const longer = lead + added + next,
+      shorter = lead + next;
+    for (const [before, draft] of [
+      [longer, shorter],
+      [shorter, longer]
+    ]) {
       const v = session(before, draft);
       assert.equal(v.chunks.length, 1);
       const [chunk] = v.chunks;
@@ -176,10 +210,16 @@ test('a correction and a later addition stay independent across editing and fold
 
 test('restoration preserves whitespace, inline punctuation, Unicode and final newlines', () => {
   for (const [before, after] of [
-    ['A short word.', 'A word.'], ['one\ntwo', 'one'], ['one', 'one\ntwo'],
-    ['x\n', 'x'], ['x', 'x\n'], ['', 'first'], ['first', ''],
-    ['a\nlong paragraph', 'a long\nparagraph'], ['α ≤ β.', 'α < β!'],
-    ['~~~{r}\n  x = 1\n~~~\n', '~~~{r}\nx = 1\n~~~\n'],
+    ['A short word.', 'A word.'],
+    ['one\ntwo', 'one'],
+    ['one', 'one\ntwo'],
+    ['x\n', 'x'],
+    ['x', 'x\n'],
+    ['', 'first'],
+    ['first', ''],
+    ['a\nlong paragraph', 'a long\nparagraph'],
+    ['α ≤ β.', 'α < β!'],
+    ['~~~{r}\n  x = 1\n~~~\n', '~~~{r}\nx = 1\n~~~\n']
   ]) {
     const v = session(before, after);
     assert.equal(v.chunks.length, 1);
