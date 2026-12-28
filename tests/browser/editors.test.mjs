@@ -101,7 +101,7 @@ for (const [name, ext, phrase] of [
       await ui.locator('#reviewBar').waitFor({ state: 'hidden' });
       const draft = await ui.locator('main .cm-content').first().innerText();
       assert.match(draft, /edited words/);
-      await checkPreview(ui, ext, path, original);
+      await checkPreview(t, ui, ext, path, original);
       const expected = original.replace(phrase, 'edited words');
       assert.equal(read(path), expected);
       await accessibility(ui);
@@ -118,7 +118,7 @@ async function save(ui, button) {
   assert.equal(await ui.locator('#status').textContent(), 'Saved');
 }
 
-async function checkPreview(ui, ext, path, original) {
+async function checkPreview(t, ui, ext, path, original) {
   if (ext === 'Rmd') {
     await save(ui, ui.getByRole('button', { name: 'Save & Preview', exact: true }));
     const preview = ui.childFrames()[0];
@@ -135,7 +135,11 @@ async function checkPreview(ui, ext, path, original) {
     assert.match(await info.innerText(), /^Live/, await ui.locator('#previewError').textContent());
     const first = ui.locator('#rendered section').first();
     await first.waitFor();
+    const paragraph = first.locator('p').first();
     assert.match(await first.innerText(), /edited words/);
+    const block = await paragraph.evaluate((p) => p.closest('[data-pos]')?.localName);
+    assert.ok(['p', 'div'].includes(block), 'Preview lost the paragraph source position');
+    t.diagnostic('Pandoc paragraph source position on <' + block + '>');
     await ui.locator('#rendered math').first().waitFor();
     await ui
       .locator('#rendered img')

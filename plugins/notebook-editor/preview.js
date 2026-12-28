@@ -18,9 +18,11 @@ function mountPreview(reveal, call) {
 
   // Parse into an inert template. Keep only passive prose and math elements,
   // with no links, URLs, event handlers, styles or author-controlled IDs.
+  // Pandoc can put a block's data-pos on a wrapping div instead of
+  // the paragraph. Keep that passive container for alignment and word jumps.
   const prose = new Set(
     (
-      'p h1 h2 h3 h4 h5 h6 a strong em del s sup sub br hr code pre blockquote ' +
+      'div p h1 h2 h3 h4 h5 h6 a strong em del s sup sub br hr code pre blockquote ' +
       'ul ol li dl dt dd table thead tbody tfoot tr th td caption'
     ).split(' ')
   );
