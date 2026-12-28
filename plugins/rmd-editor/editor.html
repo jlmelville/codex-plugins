@@ -657,14 +657,19 @@ function followSource() {
   const scroller = editor.scrollDOM;
   landmarks ??= landmarksFor(page);
   const view = page.scrollingElement;
-  if (!useCaret && scroller.scrollTop <= 0 && (reviewBar.hidden || !compact.checked)) return view.scrollTo({ top: 0, behavior: 'instant' });
+  // CodeMirror measures lines and caret positions from the first line.
+  // Ctrl+Home can leave some of the padding above that line scrolled away.
+  const top = scroller.scrollTop - editor.documentPadding.top;
+  if (!useCaret && top <= 0 && (reviewBar.hidden || !compact.checked)) {
+    return view.scrollTo({ top: 0, behavior: 'instant' });
+  }
   const height = view.clientHeight;
-  let y = scroller.scrollTop + scroller.clientHeight / 2;
+  let y = top + scroller.clientHeight / 2;
   if (useCaret) {
     const caret = editor.coordsAtPos(editor.state.selection.main.head);
     if (caret) {
       const pos = caret.top - editor.documentTop;
-      if (pos >= scroller.scrollTop && pos < scroller.scrollTop + scroller.clientHeight) y = pos;
+      if (pos >= top && pos < top + scroller.clientHeight) y = pos;
     }
   }
   // Interpolate through plots, chunks and collapsed sections between prose.

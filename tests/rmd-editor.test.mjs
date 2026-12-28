@@ -54,6 +54,37 @@ test('the marketplace starts the editor and serves the file entrypoint', () => {
   new Script(script);
 });
 
+test('Ctrl+Home and movement along the first line keep the opening paragraph in view', () => {
+  // CodeMirror can leave 14px of its 16px top padding scrolled away after
+  // Ctrl+Home. Exercise the actual follow handler with a plot below the intro.
+  const html = readFileSync(resolve(root, 'editor.html'), 'utf8');
+  const handler = html.match(/^function followSource\(\) \{[\s\S]*?^\}/m)[0];
+  const follow = new Script(handler + '\nfollowSource()');
+  const view = {
+    clientHeight: 660,
+    scrollTo({ top }) { this.scrollTop = Math.max(0, top); },
+  };
+  const editor = {
+    scrollDOM: { scrollTop: 14, clientHeight: 700 },
+    documentPadding: { top: 16 },
+    documentTop: 57,
+    coordsAtPos: () => ({ top: 60 }),
+    state: { selection: { main: { head: 0 } } },
+  };
+  // The jump triggers a scroll. A subsequent arrow key moves just the caret.
+  for (const useCaret of [false, true]) {
+    view.scrollTop = 3400;
+    editor.state.selection.main.head = useCaret ? 1 : 0;
+    follow.runInNewContext({
+      editor, useCaret, previewJump: null, pendingScroll: 1,
+      frame: { contentDocument: { scrollingElement: view } },
+      pane: { hidden: false }, reviewBar: { hidden: true },
+      landmarks: { points: [[0, 0], [300, 720], [4000, 4100]] },
+    });
+    assert.equal(view.scrollTop, 0, useCaret ? 'first-line caret' : 'Ctrl+Home scroll');
+  }
+});
+
 test('preview only accepts a desktop-supplied absolute R Markdown path', () => {
   const tool = request('tools/list').tools.find(tool => tool.name === 'preview_rmd');
   assert.deepEqual(tool._meta.ui.visibility, ['app']);
