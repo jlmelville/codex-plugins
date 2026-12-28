@@ -8,20 +8,24 @@ const vendor = read('vendor/codemirror.js');
 const { cm, review, finder, findMatches } = runInNewContext(
   [vendor, read('review.js'), read('find.js'), '({ cm, review, finder, findMatches })'].join('\n'));
 
-test('the offline bundle and notices cover the locked dependency tree', () => {
-  const { packages } = JSON.parse(readFileSync('tools/codemirror/package-lock.json', 'utf8'));
-  const notices = read('vendor/LICENSES.txt');
-  for (const [dir, pin] of Object.entries(packages)) {
-    if (!dir) continue;
-    const label = dir.slice('node_modules/'.length) + '@' + pin.version;
-    assert.ok(vendor.includes('// ' + label + ' '), label);
-    assert.ok(notices.includes(label + '\n'), label);
-    assert.match(pin.integrity, /^sha512-/);
-    assert.equal(pin.license, 'MIT');
-    assert.ok(!pin.hasInstallScript);
-  }
-  assert.doesNotMatch(vendor, /<\/script|<!--|\b(?:fetch|eval|import|XMLHttpRequest|WebSocket)\s*\(/i);
-});
+for (const editor of ['rmd-editor', 'notebook-editor']) {
+  test(editor + ' offline bundle and notices cover the locked dependency tree', () => {
+    const { packages } = JSON.parse(readFileSync('tools/codemirror/package-lock.json', 'utf8'));
+    const vendorDir = 'plugins/' + editor + '/vendor/';
+    const vendor = readFileSync(vendorDir + 'codemirror.js', 'utf8');
+    const notices = readFileSync(vendorDir + 'LICENSES.txt', 'utf8');
+    for (const [dir, pin] of Object.entries(packages)) {
+      if (!dir) continue;
+      const label = dir.slice('node_modules/'.length) + '@' + pin.version;
+      assert.ok(vendor.includes('// ' + label + ' '), label);
+      assert.ok(notices.includes(label + '\n'), label);
+      assert.match(pin.integrity, /^sha512-/);
+      assert.equal(pin.license, 'MIT');
+      assert.ok(!pin.hasInstallScript);
+    }
+    assert.doesNotMatch(vendor, /<\/script|<!--|\b(?:fetch|eval|import|XMLHttpRequest|WebSocket)\s*\(/i);
+  });
+}
 
 function session(original, draft, readOnly = false) {
   const view = {

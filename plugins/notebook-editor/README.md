@@ -1,0 +1,141 @@
+# Notebook Editor
+
+[Install in Codex on macOS or WSL2](../../README.md#install) and
+[try the spiral notebook](../../README.md#try-it).
+
+Open a local Jupyter v4 notebook, choose **Notebook Editor** and grant
+access to the file. Click in any
+Markdown cell to edit its source. Use **Jump to cell** to move through
+long notebooks. The numbers are one-based positions in the full notebook.
+**Show code** reveals expandable code and raw cells as read-only text.
+The editor highlights Python and R when the notebook declares the language.
+**Ctrl+Home** and **Ctrl+End** move between the ends of the notebook.
+The editor never runs cells or fetches remote assets.
+
+Choose **Preview** for a live view beside your Markdown. Narrow tabs stack
+the panes. Scroll the source or move the caret to follow along. You can also
+scroll the preview on its own. Edits appear after a short pause, even before
+you save. Inline and display math use native MathML. Click a stored PNG plot
+to enlarge it, scroll through tall figures and press Escape to close.
+Expand **Text output** to read consecutive messages from the same cell.
+Plots and results reflect the last notebook run. HTML outputs,
+interactive widgets, SVG and linked images are omitted. Links are inert.
+
+Double-click a word in the preview to put the caret at the same word in
+the Markdown source. This uses the last render's source positions. During
+edits or around unusual formatting the position can be approximate. Equations,
+output text, code blocks and plots stay in the preview. **Refresh** renders
+the draft again. **Auto**, **Light** and **Dark** affect the preview only.
+
+Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before closing.
+Save writes all edited Markdown cells. Undo works within each cell. Unsaved
+changes live only in the open tab. In case of a conflict, copy your edits
+before reopening. Output changes made by another application also count
+as a conflict.
+
+## Find
+
+Click **Find** to search the current Markdown across all cells, including
+unsaved changes, locked cells and folded sections. A short selection fills
+the field. The query is literal, so TeX commands work as typed. **Aa**
+matches case. Use the arrows or **Enter** and **Shift+Enter** to wrap between
+matches. **Escape** returns to the selected text. Search skips code cells,
+stored results and deletions shown for review.
+
+## Review
+
+Choose **Review** to compare the current draft with the local Git commit
+at the start of review. Staged and unstaged edits are both visible. If
+the notebook has no readable Git version or lacks unique cell IDs, the
+label says **Compared with text at open**. Hover over the label for the reason.
+The same comparison stays available after saving and toggling Review.
+
+**Changes only** folds unchanged cells and long unchanged passages. Use
+**Previous** and **Next** or **Shift+F7** and **F7** to move through the
+remaining groups. Click a fold, jump to a cell or use Find to reveal text.
+
+- **Keep** accepts the displayed wording or deletion for this tab.
+- **Rewrite** starts from the draft or the deleted passage. The box
+  highlights Markdown, TeX and fenced Python or R using the surrounding
+  cell for context. **Keep rewrite** or **⌘/Ctrl+Enter** accepts the edit.
+  **Cancel** or **Escape** leaves it alone.
+- **Restore original** or **Remove addition** changes the draft.
+- **Undo** in the review bar reverses the latest edit or decision across
+  cells. The regular undo shortcut works within the focused cell.
+
+Use **Save** to write changed Markdown. Nothing in Review stages, commits
+or runs code. Whole cells added or removed since the commit appear in a
+separate list for inspection. A new cell uses the text at open for its
+own review. The editor preserves cell order, types, IDs and outputs.
+
+The read-only Git helper uses the path supplied by the desktop and reads
+the local HEAD blob without fetching or applying text filters. It compares
+Markdown by ID, including moved cells, and returns only prose. Git blobs
+above 128 MiB or review replies above 12 MiB use the text at open instead.
+
+## How saving works
+
+The desktop file tab supplies the absolute path to app-only local tools.
+The interface gets the cell sources, types, positions, editability and a
+file revision. Opening Preview requests the stored PNGs and plain text.
+Large results travel in parts so even a single PNG can exceed the
+desktop's 16 MiB reply limit. The helper checks the same file revision
+for every part. Subsequent edits send just changed Markdown
+cells for rendering. On save the interface submits only
+the edited Markdown sources and the last revision. The local helper
+rejects stale revisions, non-Markdown cells, locked cells, duplicate
+indices and paths supplied in arguments. It preserves the original file
+bytes outside the changed source values. It does not reserialize the
+notebook. Within a changed source it keeps the string or list form and
+may rewrap list entries at line boundaries.
+
+This helper writes directly to the selected file. It requires an owned,
+writable, regular UTF-8 notebook in a writable folder. Avoid symlinks and
+hard links. It uses a temporary file in that folder, preserves ordinary
+permission bits, rechecks the original and replaces it atomically. It
+does not lock other editors or copy extended attributes. Avoid concurrent
+writers. Saved results have not been recomputed.
+
+## Requirements
+
+Codex starts `/usr/bin/python3` (3.9 or newer) in isolated mode without
+site packages. No kernel, Jupyter, npm or pip installation is needed.
+Git review uses `/usr/bin/git`. Editing and saving work without Pandoc.
+
+- **macOS** uses `sandbox-exec` to deny networking. For preview the
+  editor looks for RStudio's bundled Quarto in `/Applications`, then
+  Quarto or Pandoc in `/opt/homebrew/bin` and `/usr/local/bin`.
+- **Windows with WSL2** uses Linux Python and `unshare` from util-linux
+  to start the editor in a separate network namespace. For preview
+  install Linux Quarto or Pandoc in the same distribution as the agent.
+  The editor looks in `/opt/quarto/bin`, `/usr/local/bin` and `/usr/bin`.
+  It checks for Quarto's bundled Pandoc in each location first.
+
+If the editor fails to open on WSL2, run this command in that distribution.
+It should exit successfully with no output. If user or network namespaces
+are unavailable the editor will not start.
+
+```sh
+/usr/bin/unshare --user --map-current-user --net -- /bin/true
+```
+
+If the editor opens but **Preview** fails, check that Pandoc supports
+`--sandbox`, the CommonMark reader with `sourcepos` and Lua filters.
+Restart the desktop app after installing Pandoc.
+
+## Preview and dependencies
+
+The helper passes Markdown on standard input with Pandoc's sandbox enabled.
+The plugin's own `literal.lua` filter treats raw HTML as text. The UI keeps
+only selected prose and MathML elements and attributes. Only stored PNGs
+can supply images. No browser libraries or fonts are downloaded. Opening
+Preview can take longer on notebooks with many Markdown cells or large
+results. The helper renders up to four Markdown cells concurrently and
+rereads the notebook for each additional part so it can detect changes
+without keeping a file cache.
+
+The editor shares the review logic in `review.js` with
+[R Markdown Editor](../rmd-editor/). Each plugin ships its own copy.
+See the [dependency review and build instructions](../../tools/codemirror/)
+for the Python highlighter, locked packages and MIT notices, and the
+[development guide](../../README.md#development) to run the tests.

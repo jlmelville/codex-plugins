@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      - run: shellcheck -s sh plugins/rmd-editor/*.sh
+      - run: shellcheck -s sh plugins/*/*.sh
       - name: Verify vendored CodeMirror and license notices
         if: matrix.node == '24'
         working-directory: tools/codemirror
@@ -25,3 +25,15 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node vendor.mjs --check
       - run: node --test tests/*.test.mjs
+
+  notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Pandoc for the notebook preview
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends pandoc
+      - run: /usr/bin/python3 -I -B -S tests/test_notebook.py -v

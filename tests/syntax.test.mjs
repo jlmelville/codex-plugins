@@ -8,10 +8,10 @@ const { cm, rmdSyntax } = runInNewContext(
   [read('vendor/codemirror.js'), read('syntax.js'), '({ cm, rmdSyntax })'].join('\n'));
 const source = doc => cm.state.EditorState.create({ doc, extensions: rmdSyntax.source });
 
-function tokens(state) {
-  const tree = cm.language.ensureSyntaxTree(state, state.doc.length, 1000);
+function tokens(state, runtime = cm) {
+  const tree = runtime.language.ensureSyntaxTree(state, state.doc.length, 1000);
   const result = [];
-  cm.highlight.highlightTree(tree, { style: tags => cm.language.highlightingFor(state, tags) },
+  runtime.highlight.highlightTree(tree, { style: tags => runtime.language.highlightingFor(state, tags) },
     (from, to, cls) => result.push([state.sliceDoc(from, to), cls]));
   return (text, style) => result.some(([value, cls]) =>
     value.includes(text) && cls.split(' ').includes('tok-' + style));
@@ -70,4 +70,21 @@ test('Rewrite uses the enclosing block but decorates only the editable part, eve
       assert.deepEqual(ranges, word ? [[0, word.length, 'tok-' + style]] : []);
     }
   }
+});
+
+test('Notebook Editor highlights Python in fenced Markdown and partial rewrites', () => {
+  const read = file => readFileSync('plugins/notebook-editor/' + file, 'utf8');
+  const { cm, rmdSyntax } = runInNewContext(
+    [read('vendor/codemirror.js'), read('syntax.js'), '({ cm, rmdSyntax })'].join('\n'));
+  const doc = '```python\nif x:\n    print("hello")\n```';
+  const state = cm.state.EditorState.create({ doc, extensions: rmdSyntax.source });
+  const has = tokens(state, cm);
+  assert.ok(has('if', 'keyword'));
+  assert.ok(has('hello', 'string'));
+  const from = doc.indexOf('hello');
+  const rewrite = cm.state.EditorState.create({
+    doc: 'world', extensions: rmdSyntax.fragment(state.doc, from, from + 5),
+  });
+  const marks = rewrite.facet(cm.view.EditorView.decorations)[0];
+  assert.equal(marks.iter().value.spec.class, 'tok-string');
 });

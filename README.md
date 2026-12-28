@@ -1,7 +1,24 @@
 # Codex plugins
 
+Two local editors for writing in the Codex desktop app. [Install either
+or both](#install) and [try an example](#try-it).
+
+## Notebook Editor
+
+[**Notebook Editor**](plugins/notebook-editor/) edits Markdown cells in
+Jupyter `.ipynb` files. Preview shows your draft alongside equations and
+stored plots as you type. Review compares prose by cell ID with the last
+Git commit. Find searches across cells, including folded passages.
+
+![Notebook Editor with three Markdown cells beside the rendered equations and stored spiral plot](examples/notebook-editor.png)
+
+The editor never runs cells. Saving changes only the edited Markdown
+sources. Code, outputs and notebook metadata stay byte-for-byte intact.
+
+## R Markdown Editor
+
 [**R Markdown Editor**](plugins/rmd-editor/) lets you edit a local `.Rmd`
-file in the Codex desktop app with the rendered document alongside it.
+file in Codex with the rendered document alongside it.
 Save to refresh the preview. Scroll through the source and the preview
 follows along. Double-click a word in the preview to jump to it in the source.
 
@@ -24,20 +41,25 @@ separate preview server.
 You need Git and a Codex CLI that supports `codex plugin`. Run the commands
 below in the same environment and Codex profile as the desktop app.
 
-- **macOS** — The editor uses the copy of Node bundled with
-  `/Applications/ChatGPT.app`.
+- **macOS** — Notebook Editor uses `/usr/bin/python3`. R Markdown Editor
+  uses the copy of Node bundled with `/Applications/ChatGPT.app`.
 - **Windows with WSL2** — [Set the desktop agent to WSL](https://learn.chatgpt.com/docs/windows/windows-app#windows-subsystem-for-linux-wsl)
   and restart the app. Changing the terminal alone won't switch the agent.
-  Use Linux Git, the Linux Codex CLI and Node 24 in the same distribution.
-  The agent needs `node` on its PATH even if you only want to edit text.
+  Use Linux Git and the Linux Codex CLI in the same distribution.
+  Notebook Editor needs system Python 3.9+ and [network namespace support](plugins/notebook-editor/README.md#requirements).
+  R Markdown Editor needs Node 24 on the agent's PATH.
 
 The [marketplace](.agents/plugins/marketplace.json) lists the plugins in
 this repository. The commands below enable automatic updates. If you
 prefer to review changes before installing them, [pin the marketplace
 to a commit](#pin-the-marketplace-to-a-commit) instead.
 
+Add the marketplace once. If you already use one editor, run just the
+`plugin add` command for the other.
+
 ```sh
 codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git
+codex plugin add notebook-editor@james-plugins
 codex plugin add rmd-editor@james-plugins
 ```
 
@@ -46,10 +68,26 @@ reopen it.
 
 ## Try it
 
-On GitHub, open [try-me.Rmd](examples/try-me.Rmd) and choose **Download
-raw file**. Save it in a project you can edit. If you use WSL2, put it in
-your Linux project. Open the file in Codex, choose **R Markdown Editor**
-and grant access to the file.
+Download a raw example from GitHub and save a copy in a writable project.
+On WSL2, use a Linux project. Open the file in Codex, choose the matching
+editor and grant access to that file.
+
+### Notebook Editor
+
+Open [try-me.ipynb](examples/try-me.ipynb). Preview needs [Pandoc](plugins/notebook-editor/README.md#requirements).
+The example already contains its plot. You don't need Jupyter or a kernel.
+
+1. Choose **Preview** and click the spiral to enlarge it. Press **Escape**.
+2. Double-click the bold word **spiral** in the preview. Edit the word in
+   the source and watch the preview update before saving.
+3. Choose **Review**, then **Changes only**. Use **Find** to search for
+   `orange` in the unchanged final cell.
+4. Press **⌘S** or **Ctrl+S**, wait for **Saved** and reopen the file.
+   The new wording and the original plot should both be there.
+
+### R Markdown Editor
+
+Open [try-me.Rmd](examples/try-me.Rmd).
 
 You can edit and save without R. To preview the example, you also need
 R, knitr, rmarkdown and Quarto. On macOS the editor uses the Quarto
@@ -75,8 +113,9 @@ rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#
 A pin applies to every plugin from this marketplace in the current Codex
 profile. Set it separately on each machine. Branches and tags can move,
 so use the full 40-character ID (SHA) of a commit you've reviewed.
-These examples use the
-[commit that introduced R Markdown Editor 0.3.2](https://github.com/jlmelville/codex-plugins/commit/d2948d0677b3deb22abd7c8bd3d0219a1053ae78).
+The example SHA below [introduced R Markdown Editor 0.3.2](https://github.com/jlmelville/codex-plugins/commit/d2948d0677b3deb22abd7c8bd3d0219a1053ae78)
+and predates Notebook Editor. For Notebook Editor, substitute a reviewed
+commit that includes it and use `notebook-editor@james-plugins`.
 
 **New installation.** Add the marketplace with `--ref`, install the editor
 and restart the desktop app. Then [try the example](#try-it).
@@ -110,37 +149,43 @@ By default, Codex checks for updates when you restart the desktop app.
 Any new commit on the branch you track causes Codex to reinstall **all
 installed plugins from this marketplace**, even if only this README changed.
 
-To force an update, refresh the marketplace and reinstall the plugin.
+To force an update, refresh the marketplace and reinstall each editor you use.
 These commands respect the pin if you set one.
 
 ```sh
 codex plugin marketplace upgrade james-plugins
+codex plugin add notebook-editor@james-plugins
 codex plugin add rmd-editor@james-plugins
 ```
 
-To uninstall, run `codex plugin remove rmd-editor@james-plugins`. If you
+To uninstall one editor, run `codex plugin remove notebook-editor@james-plugins`
+or `codex plugin remove rmd-editor@james-plugins`. If you
 no longer use the marketplace, run `codex plugin marketplace remove james-plugins`.
 
 After a manual update or removal, save any open drafts and restart the app.
 
 ## Development
 
-Edit [the plugin source](plugins/rmd-editor/) in a Git checkout. Run these
-checks from the repository root with Node 24 and ShellCheck.
+Edit [the plugin sources](plugins/) in a Git checkout. Run these checks from
+the repository root with Node 24, ShellCheck and the [notebook preview
+requirements](plugins/notebook-editor/README.md#requirements).
 
 ```sh
 node --test tests/*.test.mjs
-shellcheck -s sh plugins/rmd-editor/*.sh
+/usr/bin/python3 -I -B -S tests/test_notebook.py -v
+shellcheck -s sh plugins/*/*.sh
 ```
 
-The tests start the configured server and check editor registration,
+The R Markdown tests start the configured server and check editor registration,
 the UI resource, Git comparisons, review decisions, undo, Find, syntax
 highlighting and preview input validation. A test keeps the server open
 across a simulated reinstall. It runs `cat` in place of the
 sandbox launcher to check which preview script the child process finds.
-Use the example above to check desktop editing and rendering.
+The notebook tests exercise Markdown-only saves, conflicts, Git comparison,
+large outputs and a real Pandoc preview across a reinstall. Use the
+examples above to check desktop editing and rendering.
 
-CI also rebuilds the vendored CodeMirror bundle and license notices from
+CI also rebuilds both vendored CodeMirror bundles and license notices from
 the lockfile and compares them byte for byte. See the
 [dependency review](tools/codemirror/) to repeat that check locally.
 

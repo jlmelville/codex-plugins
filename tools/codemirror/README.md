@@ -1,7 +1,8 @@
-# CodeMirror for R Markdown Editor
+# CodeMirror for both editors
 
-The plugin ships the readable browser bundle and MIT notices in
-[`vendor/`](../../plugins/rmd-editor/vendor/). There is no install step on
+Each installed plugin includes a readable browser bundle and MIT notices.
+See [R Markdown Editor](../../plugins/rmd-editor/vendor/) and
+[Notebook Editor](../../plugins/notebook-editor/vendor/). There is no install step on
 the user's machine. Only maintainers rebuilding or checking the bundle need npm.
 
 ## Reproduce the bundle
@@ -16,7 +17,7 @@ npm ls --all
 node vendor.mjs --check
 ```
 
-The first four commands use the npm registry. The last compares both files
+The first four commands use the npm registry. The last compares the generated files
 byte for byte without a network connection. The script wraps the selected
 CommonJS entry points in functions, trims trailing spaces and supplies
 local module lookup. It runs none of the package code. It escapes the
@@ -86,3 +87,13 @@ mode files are self-contained. A targeted review of these four files
 found no external loads, network or storage access, clipboard handling,
 HTML insertion or dynamic evaluation. The editor and Rewrite ran with
 browser requests blocked.
+
+## Notebook Editor, 2026-12-28
+
+Notebook Editor adds `mode/python.cjs` from the already pinned MIT package
+`@codemirror/legacy-modes` 6.5.5. The SHA-256 of that input is
+`b5281e139316ef3f88eae169d078f86b313a0359ff490220da98193f88227da4`.
+The tokenizer uses local parser state and string matching to highlight
+Python in code cells, Markdown fences and rewrites. It never executes
+Python. The source review found no network, file or storage access.
+Both bundles reproduced offline with the existing 16 packages and notices.

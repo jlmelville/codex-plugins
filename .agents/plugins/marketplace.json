@@ -5,6 +5,18 @@
   },
   "plugins": [
     {
+      "name": "notebook-editor",
+      "source": {
+        "source": "local",
+        "path": "./plugins/notebook-editor"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "rmd-editor",
       "source": {
         "source": "local",
