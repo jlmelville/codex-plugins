@@ -99,6 +99,8 @@ for (const [name, ext, phrase] of [
       await button('Undo').click();
       await button('Review').click();
       await ui.locator('#reviewBar').waitFor({ state: 'hidden' });
+      const draft = await ui.locator('main .cm-content').first().innerText();
+      assert.match(draft, /edited words/);
       await checkPreview(ui, ext, path, original);
       const expected = original.replace(phrase, 'edited words');
       assert.equal(read(path), expected);
@@ -110,9 +112,15 @@ for (const [name, ext, phrase] of [
   );
 }
 
+async function save(ui, button) {
+  await button.click();
+  await ui.waitForFunction(() => document.querySelector('#status').textContent !== 'Saving…');
+  assert.equal(await ui.locator('#status').textContent(), 'Saved');
+}
+
 async function checkPreview(ui, ext, path, original) {
   if (ext === 'Rmd') {
-    await ui.getByRole('button', { name: 'Save & Preview', exact: true }).click();
+    await save(ui, ui.getByRole('button', { name: 'Save & Preview', exact: true }));
     const preview = ui.childFrames()[0];
     await preview
       .getByText(/edited words/)
@@ -122,20 +130,20 @@ async function checkPreview(ui, ext, path, original) {
     assert.equal(await preview.locator('script,iframe').count(), 0);
   } else {
     await ui.locator('#preview').click();
-    await ui
-      .locator('#rendered')
-      .getByText(/edited words/)
-      .first()
-      .waitFor();
+    const info = ui.locator('#previewInfo');
+    await info.filter({ hasText: /Live|paused/ }).waitFor();
+    assert.match(await info.innerText(), /^Live/, await ui.locator('#previewError').textContent());
+    const first = ui.locator('#rendered section').first();
+    await first.waitFor();
+    assert.match(await first.innerText(), /edited words/);
     await ui.locator('#rendered math').first().waitFor();
     await ui
       .locator('#rendered img')
       .first()
       .evaluate((img) => img.decode());
     assert.equal(read(path), original);
-    await ui.locator('#save').click();
+    await save(ui, ui.locator('#save'));
   }
-  await ui.getByText('Saved', { exact: true }).waitFor();
 }
 
 async function checkConflict(ui, page, path, original) {
