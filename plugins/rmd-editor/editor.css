@@ -107,6 +107,7 @@ kbd {
   margin-left: 6px;
 }
 main {
+  --outline-max-height: min(27vh, 180px);
   display: flex;
   min-height: 0;
   flex: 1;
@@ -549,7 +550,7 @@ iframe {
   main:has(#locations:not([hidden])):has(#pane:not([hidden])) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: min(27vh, 180px) minmax(0, 1fr);
+    grid-template-rows: fit-content(var(--outline-max-height)) minmax(0, 1fr);
   }
   main:has(#pane:not([hidden])) #locations {
     grid-column: 1/-1;
@@ -566,7 +567,8 @@ iframe {
     border-top: 1px solid var(--line);
   }
   #locations {
-    flex: 0 1 min(27vh, 180px);
+    flex: 0 1 auto;
+    max-height: var(--outline-max-height);
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
