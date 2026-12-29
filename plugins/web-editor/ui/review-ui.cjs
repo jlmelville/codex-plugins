@@ -1,54 +1,10 @@
 const { review, finder, labelChanges } = require('./core.cjs');
-const { editing, fragment } = require('./syntax.cjs');
+const { fragment } = require('./syntax.cjs');
 const { EditorView } = require('@codemirror/view');
 const { undo, undoDepth } = require('@codemirror/commands');
 const { searchPanelOpen } = require('@codemirror/search');
-function editPassage(editor, rewrite, chunk, decide) {
-  const replacement = document.querySelector('#rewriteText');
-  const { a, b, before, after } = review.passage(editor.state, chunk);
-  const deletion = !after;
-  const title = deletion
-    ? document.querySelector('#compare').value === 'disk'
-      ? 'Rewrite disk text'
-      : 'Rewrite deleted text'
-    : before
-      ? 'Rewrite change'
-      : 'Rewrite addition';
-  document.querySelector('#rewriteTitle').textContent = title;
-  const { text, offset, wrap } = review.rewriteText(before, after);
-  const doc = deletion ? editor.state.field(review.baseline) : editor.state.doc;
-  const from = (deletion ? a : b) + offset;
-  const box = new EditorView({
-    parent: replacement,
-    doc: text,
-    extensions: [editing(title), fragment(doc, from, from + text.length)]
-  });
-  const apply = document.querySelector('#applyRewrite');
-  apply.onclick = () => {
-    const value = box.state.doc.toString();
-    if (!value.trim()) return box.focus();
-    rewrite.close();
-    decide(chunk, 'rewrite', wrap(value));
-  };
-  rewrite.addEventListener(
-    'close',
-    () => {
-      apply.onclick = null;
-      box.destroy();
-    },
-    { once: true }
-  );
-  rewrite.onkeydown = (event) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
-      event.preventDefault();
-      apply.click();
-    }
-  };
-  rewrite.showModal();
-  box.focus();
-}
 
-function changeControls(editor, rewrite) {
+function changeControls(editor) {
   function decide(chunk, action, text) {
     const transaction = review.resolve(editor.state, chunk, action, text);
     if (transaction) editor.dispatch(transaction);
@@ -71,8 +27,9 @@ function changeControls(editor, rewrite) {
         const pos = editor.posAtDOM(control);
         const chunk = review.chunks(editor.state).find((c) => c.fromB === pos);
         if (!chunk) return;
-        if (action === 'rewrite') editPassage(editor, rewrite, chunk, decide);
-        else decide(chunk, action);
+        if (action === 'rewrite') {
+          review.openRewrite(editor.state, chunk, fragment, (text) => decide(chunk, action, text));
+        } else decide(chunk, action);
       };
       group.append(control);
     }
@@ -124,9 +81,7 @@ function mountReview(editor) {
   const previous = document.querySelector('#previous');
   const next = document.querySelector('#next');
   const undoButton = document.querySelector('#undo');
-  const rewrite = document.querySelector('#rewrite');
-  document.querySelector('#cancelRewrite').onclick = () => rewrite.close();
-  const controls = changeControls(editor, rewrite);
+  const controls = changeControls(editor);
 
   function update(change) {
     if (!reviewBar.hidden && change.transactions.length) {

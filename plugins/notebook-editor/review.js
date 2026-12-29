@@ -174,6 +174,74 @@ const review = (() => {
     };
   }
 
+  // Each editor supplies its own syntax highlighting and review decision.
+  // Keep the original passage inert, even when reviewing HTML source.
+  function openRewrite(state, chunk, fragment, keep, suffix = '') {
+    const dialog = document.querySelector('#rewrite');
+    const original = document.querySelector('#rewriteOriginal');
+    const apply = document.querySelector('#applyRewrite');
+    const cancel = document.querySelector('#cancelRewrite');
+    const { a, b, before, after } = passage(state, chunk);
+    const title = !after
+      ? document.querySelector('#compare').value === 'disk'
+        ? 'Rewrite disk text'
+        : 'Rewrite deleted text'
+      : before
+        ? 'Rewrite change'
+        : 'Rewrite addition';
+    document.querySelector('#rewriteTitle').textContent = title + suffix;
+    original.hidden = !before || !after;
+    original.textContent = original.hidden ? '' : 'Original\n' + before;
+
+    const { text, offset, wrap } = rewriteText(before, after);
+    const doc = after ? state.doc : state.field(baseline);
+    const from = (after ? b : a) + offset;
+    const box = new cm.view.EditorView({
+      parent: document.querySelector('#rewriteText'),
+      doc: text,
+      extensions: [
+        cm.view.EditorView.contentAttributes.of({
+          'aria-label': title,
+          tabindex: '0',
+          spellcheck: 'false',
+          autocorrect: 'off',
+          autocapitalize: 'off',
+          autocomplete: 'off'
+        }),
+        cm.view.EditorView.lineWrapping,
+        cm.commands.history(),
+        cm.view.keymap.of([...cm.commands.historyKeymap, ...cm.commands.standardKeymap]),
+        fragment(doc, from, from + text.length),
+        cm.view.EditorView.updateListener.of((change) => {
+          if (change.docChanged) apply.disabled = !change.state.doc.toString().trim();
+        })
+      ]
+    });
+    apply.disabled = !text.trim();
+    apply.onclick = () => {
+      const value = box.state.doc.toString();
+      dialog.close();
+      keep(wrap(value));
+    };
+    cancel.onclick = () => dialog.close();
+    function shortcut(event) {
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        apply.click();
+      }
+    }
+    dialog.addEventListener('keydown', shortcut, true);
+    dialog.onclose = () => {
+      dialog.removeEventListener('keydown', shortcut, true);
+      apply.onclick = cancel.onclick = dialog.onclose = null;
+      original.textContent = '';
+      box.destroy();
+    };
+    dialog.showModal();
+    box.focus();
+  }
+
   function resolve(state, chunk, action, rewrite) {
     if (state.readOnly || !chunks(state).includes(chunk)) return null;
     const { a, endA, b, endB, before, after } = passage(state, chunk);
@@ -203,6 +271,7 @@ const review = (() => {
     chunks,
     passage,
     rewriteText,
+    openRewrite,
     resolve,
     baseline
   };

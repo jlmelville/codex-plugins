@@ -119,57 +119,6 @@ function mountNotebook(reveal, call) {
     else $('#undo').focus();
   }
 
-  function editPassage(cell, chunk) {
-    const state = cell.view.state;
-    const { a, b, before, after } = review.passage(state, chunk);
-    const title =
-      !after && comparison.value === 'disk'
-        ? 'Rewrite disk text'
-        : !after
-          ? 'Rewrite deleted text'
-          : before
-            ? 'Rewrite change'
-            : 'Rewrite addition';
-    $('#rewriteTitle').textContent = title + ' · Cell ' + (cell.index + 1);
-    $('#rewriteOriginal').hidden = !before || !after;
-    $('#rewriteOriginal').textContent = before ? 'Original\n' + before : '';
-    const { text, offset, wrap } = review.rewriteText(before, after);
-    const doc = after ? state.doc : state.field(review.baseline);
-    const from = (after ? b : a) + offset;
-    const apply = $('#applyRewrite');
-    const box = new EditorView({
-      parent: $('#rewriteText'),
-      doc: text,
-      extensions: [
-        EditorView.contentAttributes.of({
-          'aria-label': title,
-          spellcheck: 'false',
-          autocorrect: 'off'
-        }),
-        EditorView.lineWrapping,
-        editHistory(),
-        keymap.of([...historyKeymap, ...standardKeymap]),
-        rmdSyntax.fragment(doc, from, from + text.length),
-        EditorView.updateListener.of((tr) => {
-          if (tr.docChanged) apply.disabled = !tr.state.doc.toString().trim();
-        })
-      ]
-    });
-    apply.disabled = !text.trim();
-    apply.onclick = () => {
-      const value = box.state.doc.toString();
-      dialog.close();
-      decide(cell, chunk, 'rewrite', wrap(value));
-    };
-    dialog.onclose = () => {
-      apply.onclick = null;
-      box.destroy();
-    };
-    dialog.showModal();
-    box.focus();
-  }
-  $('#cancelRewrite').onclick = () => dialog.close();
-
   // CodeMirror creates the two control slots for each chunk. Resolve the
   // position on click because edits above a widget can move it.
   function controls(cell, type) {
@@ -187,8 +136,15 @@ function mountNotebook(reveal, call) {
         const pos = editor.posAtDOM(control);
         const chunk = review.chunks(editor.state).find((c) => c.fromB === pos);
         if (!chunk) return;
-        if (action === 'rewrite') editPassage(cell, chunk);
-        else decide(cell, chunk, action);
+        if (action === 'rewrite') {
+          review.openRewrite(
+            editor.state,
+            chunk,
+            rmdSyntax.fragment,
+            (text) => decide(cell, chunk, action, text),
+            ' · Cell ' + (cell.index + 1)
+          );
+        } else decide(cell, chunk, action);
       };
       group.append(control);
     }
@@ -341,12 +297,8 @@ function mountNotebook(reveal, call) {
     'keydown',
     (event) => {
       if (event.isComposing || $('#zoom').open || $('#draftCopy').open) return;
-      if (dialog.open) {
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
-          $('#applyRewrite').click();
-        }
-      } else if (event.key === 'F7' && !bar.hidden) {
+      if (dialog.open) return;
+      if (event.key === 'F7' && !bar.hidden) {
         event.preventDefault();
         jump(event.shiftKey ? -1 : 1);
       } else handleCellJump(event);

@@ -41,6 +41,8 @@ to get a source tab with the viewer menu.
   at open when Git has no readable copy. **Changes only** folds unchanged
   lines. Use **F7** and **Shift+F7** to step through changes. Keep, rewrite or
   restore each passage, including deletions. Undo reverses a review decision.
+  **Rewrite** shows the original source above the proposed wording.
+  Press **⌘/Ctrl+Enter** to keep the rewrite or **Escape** to cancel.
   Keeping an edit changes the comparison for this tab. Git stays untouched.
 - Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before
   closing. A missing versioned write grant or mixed line endings make

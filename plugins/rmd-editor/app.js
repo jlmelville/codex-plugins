@@ -106,8 +106,6 @@
   const previous = document.querySelector('#previous');
   const next = document.querySelector('#next');
   const undoButton = document.querySelector('#undo');
-  const rewrite = document.querySelector('#rewrite');
-  const replacement = document.querySelector('#rewriteText');
 
   function onEdit(change) {
     if (!session) return;
@@ -140,45 +138,6 @@
     editor.focus();
   }
 
-  function editPassage(chunk) {
-    const { a, b, before, after } = review.passage(editor.state, chunk);
-    const deletion = !after;
-    const title = deletion
-      ? document.querySelector('#compare').value === 'disk'
-        ? 'Rewrite disk text'
-        : 'Rewrite deleted text'
-      : before
-        ? 'Rewrite change'
-        : 'Rewrite addition';
-    document.querySelector('#rewriteTitle').textContent = title;
-    const { text, offset, wrap } = review.rewriteText(before, after);
-    const doc = deletion ? editor.state.field(review.baseline) : editor.state.doc;
-    const from = (deletion ? a : b) + offset;
-    const box = new EditorView({
-      parent: replacement,
-      doc: text,
-      extensions: [editing(title), rmdSyntax.fragment(doc, from, from + text.length)]
-    });
-    const apply = document.querySelector('#applyRewrite');
-    apply.onclick = () => {
-      const value = box.state.doc.toString();
-      if (!value.trim()) return box.focus();
-      rewrite.close();
-      decide(chunk, 'rewrite', wrap(value));
-    };
-    rewrite.addEventListener(
-      'close',
-      () => {
-        apply.onclick = null;
-        box.destroy();
-      },
-      { once: true }
-    );
-    rewrite.showModal();
-    box.focus();
-  }
-  document.querySelector('#cancelRewrite').onclick = () => rewrite.close();
-
   // CodeMirror creates the two control slots for each chunk. Resolve the
   // position on click because edits above a widget can move it.
   function controls(type) {
@@ -195,8 +154,11 @@
         const pos = editor.posAtDOM(control);
         const chunk = review.chunks(editor.state).find((c) => c.fromB === pos);
         if (!chunk) return;
-        if (action === 'rewrite') editPassage(chunk);
-        else decide(chunk, action);
+        if (action === 'rewrite') {
+          review.openRewrite(editor.state, chunk, rmdSyntax.fragment, (text) =>
+            decide(chunk, action, text)
+          );
+        } else decide(chunk, action);
       };
       group.append(control);
     }
