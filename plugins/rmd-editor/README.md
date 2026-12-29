@@ -10,7 +10,7 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 - **Preview** opens the saved file beside the source. With unsaved edits,
   the button becomes **Save & Preview**. Rendering starts after Codex
   confirms the save. A failed save leaves your draft in the editor.
-- With the pane open, **Save & Preview** or the save shortcut refreshes the preview.
+- With live preview active, **Save & Preview** or the save shortcut refreshes the preview.
   You can keep typing during a render. The latest save takes priority.
 - Scroll or move the caret in the source to bring the corresponding
   passage into view. You can also scroll the preview independently.
@@ -77,12 +77,63 @@ to hide the marks. Review decisions last for this tab. Reopening compares
 the file with Git again. Reviewing never stages, commits, saves or runs R.
 Use **Save** to write changes to disk.
 
+### Review from a checkpoint
+
+Save your own edits, then choose **Review** and **Set checkpoint**. The
+editor remembers the saved text in this tab and starts comparing against it.
+Make another edit. **Compare with** lets you switch between the checkpoint
+and Git (or the text at open) without changing the draft. You can hide Review
+while writing.
+
+**Keep** and **Keep rewrite** mark a passage reviewed only in the selected
+comparison. Edits to the draft, including rewrites and restorations, appear
+in both comparisons. **Undo** follows the order of your actions, even if you
+switch comparisons.
+
+Saving again leaves the checkpoint in place. **Replace checkpoint** starts
+a new comparison from the latest save. Closing the tab or refreshing the
+whole browser page clears the checkpoint.
+
+### Load edits from disk
+
+After another program edits the file, choose **Reload & review**. With no
+unsaved edits, the editor loads the version returned by the host and compares
+it with your checkpoint. Without a checkpoint it uses the usual Git or
+text-at-open comparison. **Undo** can bring back the previous draft. It
+doesn't change the file on disk.
+
+An open preview pauses when the file changes externally. Check any new R
+code before choosing **Refresh** to render and resume preview on save.
+Reloading the source never runs R.
+
+### Save when both versions changed
+
+If a save reports that the file changed on disk, your draft is still in
+the editor. Choose **Reload & review**. If you type during the read, choose
+it again when you're ready.
+
+**Disk · at last read** compares the latest disk text with your draft.
+For each difference, choose **Keep my text**, **Use disk text** or
+**Rewrite**. For example, to keep your new wording and a paragraph someone
+else added, choose **Keep my text** on your wording and **Use disk text**
+on the paragraph marked **Disk only**.
+
+Choose **Save** when you're done, or **Save & Preview** to open a preview
+and run R. If a difference still needs a decision, saving takes you back
+to it, even if you hid Review or switched to Git. Typing or using **Undo**
+can reopen a difference. If the file changes again before you save, choose
+**Reload & review** again. The editor keeps your draft and checks the new
+version separately.
+
+**Copy draft** selects the full source, including folded sections. Press
+**⌘C** or **Ctrl+C** to copy it before closing the tab.
+
 ## Which preview opens?
 
 For a file directly in `vignettes/articles/` with `DESCRIPTION` and
 `_pkgdown.yml` at the package root, the editor uses `pkgdown::build_article()`.
 It builds just the open article and its local theme in a temporary directory.
-Each save with the pane open runs the article's R chunks again. It leaves
+Each save with live preview active runs the article's R chunks again. It leaves
 the project's `docs/` alone. Use **Refresh** after changing the theme.
 
 The preview supports Bootstrap 5 layouts, code highlighting,
@@ -193,6 +244,10 @@ dependencies, and Pandoc. These installations can change independently.
   external stylesheets.
 - `math.lua` adapts multiline equations during the Pandoc run.
   `math.html` styles boxed equations and keeps wide formulas scrollable.
+- `disk.js` reads the selected resource, pairs the text with its write version
+  and preserves line endings when saving. R Markdown and Web Page Editor
+  share its checkpoint, reload and conflict controls. R Markdown pauses
+  live rendering on a conflict until you request a preview again.
 - `review.js` manages the comparison and undo history.
 - `find.js` provides the CodeMirror search panel and reveals folded matches.
 - `syntax.js` highlights the source and the editable passage in Rewrite.

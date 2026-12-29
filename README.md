@@ -136,7 +136,7 @@ R, knitr, rmarkdown and Quarto. On macOS the editor uses the Quarto
 installation in `/Applications/RStudio.app`. On WSL2 use the Linux versions.
 
 **Only preview projects you trust.** Preview runs R code with your file
-permissions. While the preview is open, each save runs that code again.
+permissions. While live preview is active, each save runs that code again.
 
 1. Choose **Preview**. You should see the equation and plot above.
 2. Double-click the second **map** in the preview. The cursor should land

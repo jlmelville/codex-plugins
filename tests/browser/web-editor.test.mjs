@@ -39,7 +39,8 @@ test('editing a repeated word updates the draft, preserves CRLF and detects conf
   await preview.getByText(/blue circle growing/).waitFor();
   assert.equal(read(path), onDisk);
   await button('Review').click();
-  await ui.getByText(/^Git ·/).waitFor();
+  await ui.locator('#compare').waitFor();
+  assert.match(await ui.locator('#compare option:checked').textContent(), /^Git ·/);
   await ui.locator('.cm-collapsedLines').first().waitFor();
   await button('Rewrite').click();
   await ui.locator('#rewriteText .cm-content').press('ControlOrMeta+a');

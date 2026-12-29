@@ -1,4 +1,4 @@
-const { review, finder } = require('./core.cjs');
+const { review, finder, labelChanges } = require('./core.cjs');
 const { editing, fragment } = require('./syntax.cjs');
 const { EditorView } = require('@codemirror/view');
 const { undo, undoDepth } = require('@codemirror/commands');
@@ -7,7 +7,13 @@ function editPassage(editor, rewrite, chunk, decide) {
   const replacement = document.querySelector('#rewriteText');
   const { a, b, before, after } = review.passage(editor.state, chunk);
   const deletion = !after;
-  const title = deletion ? 'Rewrite deleted text' : before ? 'Rewrite change' : 'Rewrite addition';
+  const title = deletion
+    ? document.querySelector('#compare').value === 'disk'
+      ? 'Rewrite disk text'
+      : 'Rewrite deleted text'
+    : before
+      ? 'Rewrite change'
+      : 'Rewrite addition';
   document.querySelector('#rewriteTitle').textContent = title;
   const { text, offset, wrap } = review.rewriteText(before, after);
   const doc = deletion ? editor.state.field(review.baseline) : editor.state.doc;
@@ -75,25 +81,6 @@ function changeControls(editor, rewrite) {
 
   return controls;
 }
-// Buttons are built by CodeMirror before they have a document position.
-// Label the mounted ones after layout, including newly scrolled-in passages.
-function labelChanges(editor) {
-  const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
-  for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
-    const chunk = byStart.get(editor.posAtDOM(row));
-    if (!chunk) continue;
-    const { before, after, b } = review.passage(editor.state, chunk);
-    const kind = !after ? 'Deletion' : !before ? 'Addition' : 'Change';
-    const label = kind + ' · L' + editor.state.doc.lineAt(b).number;
-    const marker = row.querySelector('small');
-    if (marker.textContent === label) continue;
-    marker.textContent = label;
-    row.querySelector('[data-action=keep]').textContent = after ? 'Keep' : 'Keep deletion';
-    row.querySelector('[data-action=restore]').textContent = before
-      ? 'Restore original'
-      : 'Remove addition';
-  }
-}
 
 function jump(editor, direction) {
   const chunks = review.chunks(editor.state);
@@ -112,25 +99,25 @@ function jump(editor, direction) {
   editor.focus();
 }
 
-function shortcuts(editor, reviewBar, rewrite) {
+function shortcuts(editor, reviewBar) {
   document.addEventListener('keydown', (event) => {
     if (
       event.key === 'Escape' &&
       !event.isComposing &&
       editor &&
-      !rewrite.open &&
+      !document.querySelector('dialog[open]') &&
       searchPanelOpen(editor.state)
     ) {
       event.preventDefault();
       finder.toggle(editor);
       return;
     }
-    if (event.key !== 'F7' || reviewBar.hidden || rewrite.open) return;
+    if (event.key !== 'F7' || reviewBar.hidden || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     jump(editor, event.shiftKey ? -1 : 1);
   });
 }
-function mountReview(editor, host, opened) {
+function mountReview(editor) {
   const reviewButton = document.querySelector('#review');
   const reviewBar = document.querySelector('#reviewBar');
   const compact = document.querySelector('#compact');
@@ -157,26 +144,6 @@ function mountReview(editor, host, opened) {
     editor.dispatch(review.toggle(editor.state, enabled, compact.checked, controls));
   }
 
-  reviewButton.onclick = async () => {
-    if (!reviewBar.hidden) return showReview(false);
-    if (!editor.state.field(review.baseline)) {
-      reviewButton.disabled = true;
-      let meta;
-      try {
-        meta = await host.baseline();
-      } catch {
-        /* Fall back to the text at open. */
-      }
-      const git = typeof meta?.original === 'string' && typeof meta.revision === 'string';
-      document.querySelector('#compare').textContent = git
-        ? 'Git · ' + meta.revision.slice(0, 8)
-        : 'No Git version · Compared with text at open';
-      editor.dispatch(review.start(git ? meta.original : opened));
-      reviewButton.disabled = false;
-    }
-    showReview(true);
-    jump(editor, 0);
-  };
   compact.onchange = () => {
     showReview(true);
     if (compact.checked) jump(editor, 0);
@@ -187,8 +154,7 @@ function mountReview(editor, host, opened) {
     undo(editor);
     editor.focus();
   };
-  shortcuts(editor, reviewBar, rewrite);
-  reviewButton.disabled = false;
-  return update;
+  shortcuts(editor, reviewBar);
+  return { update, showReview, jump: (direction) => jump(editor, direction) };
 }
 module.exports = { mountReview };

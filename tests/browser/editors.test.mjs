@@ -24,7 +24,9 @@ for (const [name, ext, phrase] of [
       await page.keyboard.insertText('edited words');
       assert.equal(read(path), original);
       await button('Review').click();
-      await ui.getByText(/^Git ·/).waitFor();
+      const comparison = ui.locator('#compare');
+      await comparison.waitFor();
+      assert.match((await comparison.innerText()).trim(), /^Git · [a-f0-9]{8}$/);
       // A resolved cell may fold away as soon as the rewrite is kept.
       await ui.getByLabel('Changes only').uncheck();
       await button('Rewrite').click();

@@ -2,22 +2,8 @@
   const { EditorState } = cm.state;
   const { EditorView, keymap } = cm.view;
   const { history: editHistory, historyKeymap, standardKeymap, undo, undoDepth } = cm.commands;
-  let editor, opened;
-  const source = () => editor.state.doc.toString();
+  let editor, session;
   const button = document.querySelector('#save');
-  if (!navigator.platform.startsWith('Mac')) button.querySelector('kbd').textContent = 'Ctrl+S';
-  const statusLine = document.querySelector('#status');
-
-  function setStatus(text, warn = false) {
-    statusLine.textContent = text;
-    statusLine.classList.toggle('warn', warn);
-  }
-
-  let file;
-  let saved,
-    etag,
-    newline,
-    saving = false;
   const request = connectHost(
     'rmd-editor',
     (selected) => {
@@ -25,8 +11,7 @@
         setStatus('Select an .Rmd file.', true);
         return false;
       }
-      file = selected;
-      loadFile();
+      loadFile(selected.name, selectedFile(request, selected.resourceUri));
       return true;
     },
     (message) => setStatus(message, true)
@@ -46,25 +31,16 @@
     ];
   }
 
-  async function loadFile() {
-    document.querySelector('#filename').textContent = file.name;
-    document.title = file.name + ' · R Markdown Editor';
+  async function loadFile(name, file) {
+    document.querySelector('#filename').textContent = name;
+    document.title = name + ' · R Markdown Editor';
     setStatus('Reading…');
     try {
-      const result = await request('resources/read', {
-        uri: file.resourceUri,
-        _meta: { 'openai/resource': { representation: 'text' } }
-      });
-      const entry = result.contents.find((item) => item.uri === file.resourceUri);
-      if (typeof entry?.text !== 'string') throw new Error();
-      const meta = entry._meta?.['openai/resource'];
-      newline = entry.text.includes('\r\n') ? '\r\n' : '\n';
-      const writable = meta?.writable === true && !!meta.etag;
-      opened = saved = entry.text.replaceAll('\r\n', '\n');
-      etag = meta?.etag;
+      const saved = await file.read();
+      const writable = !!saved.etag;
       editor = new EditorView({
         parent: document.querySelector('#source'),
-        doc: opened,
+        doc: saved.text,
         extensions: [
           EditorState.readOnly.of(!writable),
           EditorView.editable.of(writable),
@@ -76,7 +52,19 @@
         ]
       });
       editor.scrollDOM.addEventListener('scroll', () => scheduleFollow());
-      findButton.disabled = preview.disabled = reviewButton.disabled = false;
+      session = new FileSession(
+        editor,
+        file,
+        saved,
+        { showReview, jump, baseline },
+        {
+          busy: () => busy,
+          pause: pausePreview,
+          update: updatePreview,
+          saved: afterSave
+        }
+      );
+      findButton.disabled = preview.disabled = false;
       if (!writable) return setStatus('Read only · Codex did not grant a versioned write.', true);
       setStatus('Ready');
       editor.focus();
@@ -85,20 +73,29 @@
     }
   }
 
-  function update() {
-    const dirty = saved !== source();
+  async function baseline() {
+    const result = await request('tools/call', { name: 'review_rmd', arguments: {} });
+    if (!result.isError) return result._meta;
+  }
+
+  function afterSave(openPreview) {
+    if (openPreview) setPreview(true);
+    if (!pane.hidden && !paused) render();
+  }
+
+  function updatePreview(dirty, transferring) {
     const combined = 'Save & Preview';
-    button.disabled = saving || editor.state.readOnly || !dirty;
-    button.querySelector('span').textContent = dirty && !pane.hidden ? combined : 'Save';
-    preview.disabled = saving && pane.hidden;
+    button.querySelector('span').textContent = dirty && !pane.hidden && !paused ? combined : 'Save';
+    preview.disabled = transferring && pane.hidden;
     preview.querySelector('span').textContent = !pane.hidden
       ? 'Hide preview'
       : dirty
         ? combined
         : 'Preview';
-    refresh.disabled = busy || saving || dirty;
-    if (!pane.hidden) showProgress();
+    refresh.disabled = busy || transferring || dirty;
+    updatePreviewStatus(dirty);
   }
+
   const findButton = document.querySelector('#find');
   findButton.onclick = () => finder.toggle(editor);
   const reviewButton = document.querySelector('#review');
@@ -111,12 +108,9 @@
   const replacement = document.querySelector('#rewriteText');
 
   function onEdit(change) {
-    if (!editor) return;
-    if (change.docChanged) {
-      update();
-      if (!saving) setStatus(button.disabled ? 'Unchanged' : 'Unsaved');
-      previewJump = null;
-    }
+    if (!session) return;
+    session.onEdit(change);
+    if (change.docChanged) previewJump = null;
     updateReview(change);
     updateNavigation(change);
   }
@@ -127,7 +121,8 @@
       previous.disabled = next.disabled = count === 0;
       undoButton.disabled = change.state.readOnly || !undoDepth(change.state);
     }
-    if (!reviewBar.hidden && (change.transactions.length || change.viewportChanged)) labelChanges();
+    if (!reviewBar.hidden && (change.transactions.length || change.viewportChanged))
+      labelChanges(editor);
   }
   function updateNavigation(change) {
     if (change.docChanged || change.geometryChanged || change.heightChanged) landmarks = null;
@@ -146,7 +141,9 @@
     const { a, b, before, after } = review.passage(editor.state, chunk);
     const deletion = !after;
     const title = deletion
-      ? 'Rewrite deleted text'
+      ? document.querySelector('#compare').value === 'disk'
+        ? 'Rewrite disk text'
+        : 'Rewrite deleted text'
       : before
         ? 'Rewrite change'
         : 'Rewrite addition';
@@ -203,26 +200,6 @@
     return group;
   }
 
-  // Buttons are built by CodeMirror before they have a document position.
-  // Label the mounted ones after layout, including newly scrolled-in passages.
-  function labelChanges() {
-    const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
-    for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
-      const chunk = byStart.get(editor.posAtDOM(row));
-      if (!chunk) continue;
-      const { before, after, b } = review.passage(editor.state, chunk);
-      const kind = !after ? 'Deletion' : !before ? 'Addition' : 'Change';
-      const label = kind + ' · L' + editor.state.doc.lineAt(b).number;
-      const marker = row.querySelector('small');
-      if (marker.textContent === label) continue;
-      marker.textContent = label;
-      row.querySelector('[data-action=keep]').textContent = after ? 'Keep' : 'Keep deletion';
-      row.querySelector('[data-action=restore]').textContent = before
-        ? 'Restore original'
-        : 'Remove addition';
-    }
-  }
-
   function jump(direction) {
     const chunks = review.chunks(editor.state);
     if (!chunks.length) return;
@@ -248,27 +225,6 @@
     landmarks = null;
   }
 
-  reviewButton.onclick = async () => {
-    if (!reviewBar.hidden) return showReview(false);
-    if (!editor.state.field(review.baseline)) {
-      reviewButton.disabled = true;
-      let meta;
-      try {
-        const result = await request('tools/call', { name: 'review_rmd', arguments: {} });
-        if (!result.isError) meta = result._meta;
-      } catch {
-        /* Older servers may have only the preview tool. */
-      }
-      const git = typeof meta?.original === 'string' && typeof meta.revision === 'string';
-      document.querySelector('#compare').textContent = git
-        ? 'Git · ' + meta.revision.slice(0, 8)
-        : 'No Git version · Compared with text at open';
-      editor.dispatch(review.start(git ? meta.original : opened));
-      reviewButton.disabled = false;
-    }
-    showReview(true);
-    jump(0);
-  };
   compact.onchange = () => {
     showReview(true);
     if (compact.checked) jump(0);
@@ -284,48 +240,18 @@
       event.key === 'Escape' &&
       !event.isComposing &&
       editor &&
-      !rewrite.open &&
+      !document.querySelector('dialog[open]') &&
       cm.search.searchPanelOpen(editor.state)
     ) {
       event.preventDefault();
       finder.toggle(editor);
       return;
     }
-    if (event.key !== 'F7' || reviewBar.hidden || rewrite.open) return;
+    if (event.key !== 'F7' || reviewBar.hidden || document.querySelector('dialog[open]')) return;
     event.preventDefault();
     jump(event.shiftKey ? -1 : 1);
   });
 
-  async function save(openPreview = false) {
-    if (button.disabled) return;
-    const draft = source();
-    saving = true;
-    update();
-    setStatus('Saving…');
-    try {
-      const result = await request('openai/resources/write', {
-        uri: file.resourceUri,
-        ifMatch: etag,
-        text: draft.replaceAll('\n', newline)
-      });
-      if (result.outcome === 'conflict') {
-        setStatus('File changed on disk. Copy your draft before reopening.', true);
-      } else if (result.outcome === 'saved' && result.etag) {
-        saved = draft;
-        etag = result.etag;
-        if (openPreview) setPreview(true);
-        if (!pane.hidden) render();
-        setStatus(saved === source() ? 'Saved' : 'Unsaved');
-      } else {
-        setStatus('Save not confirmed. Keep this tab open.', true);
-      }
-    } catch {
-      setStatus('Save failed. Your draft is still here.', true);
-    } finally {
-      saving = false;
-      update();
-    }
-  }
   const preview = document.querySelector('#preview');
   const pane = document.querySelector('#pane');
   const frame = pane.querySelector('iframe');
@@ -335,6 +261,17 @@
   const theme = document.querySelector('#theme');
   const dark = matchMedia('(prefers-color-scheme: dark)');
   let renderer = '';
+  let paused = false;
+
+  // A new disk version can contain changed R chunks. Leave the last render
+  // visible, but require an explicit refresh before executing that version.
+  function pausePreview() {
+    if (pane.hidden) return;
+    queued = false;
+    paused = true;
+    errorBox.hidden = true;
+  }
+
   let busy = false,
     queued = false;
 
@@ -346,14 +283,27 @@
   theme.addEventListener('change', () => applyTheme(frame.contentDocument));
   dark.addEventListener('change', () => applyTheme(frame.contentDocument));
 
-  function showProgress() {
+  function updatePreviewStatus(dirty) {
+    document.querySelector('#hint').textContent = pane.hidden
+      ? 'Preview runs R code'
+      : paused
+        ? 'Refresh runs R'
+        : 'Runs R on save';
+    if (pane.hidden) return;
+    progress.classList.toggle('warn', paused);
+    if (paused) {
+      progress.textContent = !dirty
+        ? 'Preview out of date · Refresh to run R'
+        : 'Preview paused · Showing an earlier version';
+      return;
+    }
     progress.textContent = busy
       ? 'Rendering…'
       : !errorBox.hidden
         ? frame.hidden
           ? 'Preview failed'
           : 'Showing last good preview'
-        : source() === saved
+        : !dirty
           ? renderer + ' · Up to date'
           : 'Save to update preview';
   }
@@ -392,7 +342,8 @@
     return { node, selection, selected };
   }
   function editWord(page, event) {
-    if (editor.state.readOnly || event.button !== 0 || event.target.closest('math')) return;
+    if (paused || editor.state.readOnly || event.button !== 0 || event.target.closest('math'))
+      return;
     const hit = selectionInBlock(page, event);
     if (!hit) return;
     const { node, selection, selected } = hit;
@@ -424,7 +375,7 @@
     return !reviewBar.hidden && compact.checked;
   }
   function isPreviewVisible() {
-    return !pane.hidden && !frame.hidden;
+    return !paused && !pane.hidden && !frame.hidden;
   }
   function followSource() {
     pendingScroll = 0;
@@ -504,12 +455,13 @@
       queued = true;
       return;
     }
+    paused = false;
     busy = true;
     errorBox.hidden = true;
-    update();
+    session.update();
     try {
       const result = await request('tools/call', { name: 'preview_rmd', arguments: {} });
-      if (pane.hidden || queued) return;
+      if (pane.hidden || queued || paused) return;
       display(previewHtml(result), follow);
     } catch (error) {
       errorBox.textContent = error.message;
@@ -519,32 +471,22 @@
       if (queued && !pane.hidden) {
         queued = false;
         render();
-      } else update();
+      } else session.update();
     }
   }
 
   function setPreview(visible) {
     pane.hidden = !visible;
     preview.setAttribute('aria-pressed', String(visible));
-    document.querySelector('#hint').textContent = visible
-      ? 'Runs R on save'
-      : 'Preview runs R code';
-    if (!visible) queued = false;
-    update();
+    if (!visible) queued = paused = false;
+    session.update();
   }
 
   preview.addEventListener('click', () => {
     if (!pane.hidden) return setPreview(false);
-    if (saved !== source()) return save(true);
+    if (session.dirty) return session.save(true);
     setPreview(true);
     render();
   });
   refresh.addEventListener('click', () => render(false));
-  button.addEventListener('click', () => save());
-  document.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault();
-      if (!rewrite.open) save();
-    }
-  });
 })();

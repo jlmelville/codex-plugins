@@ -29,7 +29,16 @@ export default [
   {
     // The server inserts the identical, separately checked R Markdown sources here.
     files: ['plugins/web-editor/ui/core.cjs'],
-    languageOptions: { globals: { finder: 'readonly', review: 'readonly' } },
+    languageOptions: {
+      globals: {
+        finder: 'readonly',
+        review: 'readonly',
+        selectedFile: 'readonly',
+        FileSession: 'readonly',
+        setStatus: 'readonly',
+        labelChanges: 'readonly'
+      }
+    },
     rules: { 'no-unused-vars': ['error', { varsIgnorePattern: '^cm$' }] }
   },
   {

@@ -262,6 +262,7 @@ section {
   font-size: 13px;
 }
 #reviewBar button,
+#reviewBar select,
 #source .cm-chunkButtons button {
   font:
     500 13px/1.45 system-ui,
@@ -275,6 +276,7 @@ section {
 }
 #reviewBar label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   cursor: pointer;
@@ -283,8 +285,16 @@ section {
   accent-color: var(--accent);
   margin: 0;
 }
-#compare {
+#reviewBar #compare {
+  color: var(--accent);
+  max-width: 100%;
+}
+#reviewBar #compare:disabled {
   color: var(--muted);
+  opacity: 1;
+  cursor: default;
+}
+#reviewBar #checkpoint {
   margin-right: auto;
 }
 #remaining {
@@ -365,6 +375,13 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.25);
 }
+#draftCopy textarea {
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+  padding: 8px;
+}
+#draftCopy textarea,
 #rewriteText {
   width: 100%;
   height: min(42vh, 23rem);
@@ -400,6 +417,9 @@ dialog .actions {
 small {
   font-size: 12px;
   color: var(--muted);
+}
+#progress.warn {
+  color: var(--alert);
 }
 #progress {
   margin-right: auto;

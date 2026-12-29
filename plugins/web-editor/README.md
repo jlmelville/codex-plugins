@@ -35,9 +35,30 @@ to get a source tab with the viewer menu.
   restore each passage, including deletions. Undo reverses a review decision.
   Keeping an edit changes the comparison for this tab. Git stays untouched.
 - Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before
-  closing. If another program changed the file, copy your draft before
-  reopening. Mixed line endings or a missing versioned write grant make the
-  file read-only.
+  closing. A missing versioned write grant or mixed line endings make
+  the page read-only.
+
+## Review another writer's edits
+
+1. Save your own changes. Choose **Review** and **Set checkpoint** before
+   someone else edits the file. You can keep writing while they work.
+2. Choose **Reload & review** to check the selected HTML file. With a clean
+   draft, the editor loads the new text. **Compare with** lets you see changes
+   since the checkpoint or compare with Git. The checkpoint lasts until you
+   replace it, refresh the tab or close it.
+3. With unsaved changes, the editor keeps your draft and compares it with
+   **Disk · at last read**. Choose **Keep my text**, **Use disk text** or
+   **Rewrite** for each difference. A new paragraph from the other writer
+   appears as **Disk only**. Choose **Use disk text** to bring it into your
+   draft. The preview updates before you save.
+4. Choose **Save**. If a decision is missing, saving returns you to it.
+   **Undo** or further typing can reopen a difference. If the file changed
+   again, choose **Reload & review** to compare with the latest version.
+
+If you need to move the draft elsewhere, **Copy draft** selects all the
+source, including folded lines. Use **⌘C** or **Ctrl+C** to copy it.
+**Refresh** in the preview reloads local assets. Use **Reload & review**
+for changes to the HTML itself.
 
 ## What the preview shows
 

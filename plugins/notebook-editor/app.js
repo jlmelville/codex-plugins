@@ -23,28 +23,21 @@
     if (!result?._meta?.revision) throw Error('No confirmation from the notebook editor.');
     return result._meta;
   }
-  function alertUser(message) {
-    $('#alert').textContent = message;
-    $('#alert').hidden = !message;
+  const documentFile = new NotebookFile(call, notebook, preview, refreshContext);
+
+  function refreshContext(data) {
+    const rows = document.querySelectorAll('#cells details');
+    let index = 0;
+    for (const row of data.cells) {
+      if (row.kind === 'markdown') continue;
+      const previous = rows[index++];
+      const next = addContext(row, data.language);
+      next.hidden = previous.hidden;
+      next.open = previous.open;
+      previous.replaceWith(next);
+    }
   }
-  function update() {
-    document.body.classList.toggle('pending', dirty.size > 0);
-    $('#save').disabled = saving || !writable || !dirty.size;
-    $('#preview').disabled = saving && $('#pane').hidden;
-    $('#status').textContent = saving
-      ? 'Saving…'
-      : dirty.size
-        ? dirty.size + ' unsaved'
-        : !writable
-          ? 'Read only'
-          : 'Saved';
-  }
-  function mark(cell) {
-    const changed = cell.view.state.doc.toString() !== cell.saved;
-    if (changed) dirty.add(cell.index);
-    else dirty.delete(cell.index);
-    cell.row.classList.toggle('changed', changed);
-  }
+
   function cellCaption(cell, number) {
     const text = cell.view.state.doc
       .toString()
@@ -103,13 +96,12 @@
         keymap.of([...historyKeymap, ...standardKeymap]),
         EditorView.updateListener.of((change) => {
           if (change.docChanged) {
-            mark(cell);
             caption();
-            update();
             preview.changed(cell);
           }
           if (change.selectionSet) preview.follow(cell);
           if (cell.view) {
+            documentFile.onEdit(cell, change);
             notebook.onEdit(cell, change);
             finder.onEdit(cell, change);
           }
@@ -179,44 +171,13 @@
       $('#find').disabled = $('#review').disabled = !cells.size;
       $('nav').hidden = false;
       $('#preview').disabled = false;
-      $('#status').textContent = writable ? 'Ready' : 'Read only';
+      documentFile.opened(data);
     } catch (error) {
       $('#status').textContent = 'Could not open';
       alertUser(error.message);
     }
   }
 
-  async function save() {
-    if ($('#save').disabled) return;
-    const edits = [...dirty].map((index) => ({
-      index,
-      text: cells.get(index).view.state.doc.toString()
-    }));
-    saving = true;
-    update();
-    try {
-      const result = await call('save_notebook_markdown', { revision, edits });
-      revision = result.revision;
-      for (const edit of edits) {
-        const cell = cells.get(edit.index);
-        cell.saved = edit.text;
-        mark(cell);
-      }
-      alertUser('');
-    } catch (error) {
-      alertUser(error.message + ' Your draft is still in this tab.');
-    } finally {
-      saving = false;
-      update();
-    }
-  }
-  $('#save').onclick = save;
-  document.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault();
-      if (!$('#rewrite').open) save();
-    }
-  });
   const request = connectHost(
     'notebook-editor',
     (selected) => {

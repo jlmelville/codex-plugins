@@ -6,6 +6,7 @@ function mountNotebook(reveal, call) {
   const dialog = $('#rewrite'),
     panel = $('#structural'),
     structure = $('#structure');
+  const comparison = $('#compare');
   const expanded = new Set(),
     undoOrder = [];
   let started = false,
@@ -55,7 +56,10 @@ function mountNotebook(reveal, call) {
     }
     for (const cell of cells.values()) {
       cell.row.hidden =
-        enabled && !expanded.has(cell) && !cell.added && !review.chunks(cell.view.state).length;
+        enabled &&
+        !expanded.has(cell) &&
+        !(comparison.value === 'file' && cell.added) &&
+        !review.chunks(cell.view.state).length;
       if (cell.row.hidden) group.push(cell);
       else flush();
     }
@@ -90,7 +94,7 @@ function mountNotebook(reveal, call) {
   function onEdit(cell, change) {
     const historyChanged = trackUndo(cell, change);
     if (bar.hidden || updating) return;
-    if (change.transactions.length || change.viewportChanged) labelChanges(cell);
+    if (change.transactions.length || change.viewportChanged) labelChanges(cell.view);
     if (change.docChanged || historyChanged) {
       count();
       if (compact.checked && !review.chunks(change.state).length && !expanded.has(cell)) {
@@ -118,7 +122,14 @@ function mountNotebook(reveal, call) {
   function editPassage(cell, chunk) {
     const state = cell.view.state;
     const { a, b, before, after } = review.passage(state, chunk);
-    const title = !after ? 'Rewrite deleted text' : before ? 'Rewrite change' : 'Rewrite addition';
+    const title =
+      !after && comparison.value === 'disk'
+        ? 'Rewrite disk text'
+        : !after
+          ? 'Rewrite deleted text'
+          : before
+            ? 'Rewrite change'
+            : 'Rewrite addition';
     $('#rewriteTitle').textContent = title + ' · Cell ' + (cell.index + 1);
     $('#rewriteOriginal').hidden = !before || !after;
     $('#rewriteOriginal').textContent = before ? 'Original\n' + before : '';
@@ -184,27 +195,6 @@ function mountNotebook(reveal, call) {
     return group;
   }
 
-  // Buttons are built by CodeMirror before they have a document position.
-  // Label the mounted ones after layout, including newly scrolled-in passages.
-  function labelChanges(cell) {
-    const editor = cell.view;
-    const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
-    for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
-      const chunk = byStart.get(editor.posAtDOM(row));
-      if (!chunk) continue;
-      const { before, after, b } = review.passage(editor.state, chunk);
-      const kind = !after ? 'Deletion' : !before ? 'Addition' : 'Change';
-      const label = kind + ' · L' + editor.state.doc.lineAt(b).number;
-      const marker = row.querySelector('small');
-      if (!marker || marker.textContent === label) continue;
-      marker.textContent = label;
-      row.querySelector('[data-action=keep]').textContent = after ? 'Keep' : 'Keep deletion';
-      row.querySelector('[data-action=restore]').textContent = before
-        ? 'Restore original'
-        : 'Remove addition';
-    }
-  }
-
   // Whole cells can be inspected here. Writing is confined to the existing
   // Markdown sources, including for a notebook whose structure has changed.
   function cellChanges({ added, removed }) {
@@ -236,16 +226,17 @@ function mountNotebook(reveal, call) {
     structure.setAttribute('aria-expanded', String(!panel.hidden));
   };
 
-  async function start() {
+  async function prepare(version) {
+    if (started) return;
     let data;
-    const compare = $('#compare');
+    const compare = comparison.options[0];
     try {
-      data = await call('review_notebook', { revision });
+      data = await call('review_notebook', { revision: version });
       compare.textContent = 'Git · ' + data.revision.slice(0, 8);
       compare.title = 'Markdown in matching cells at the start of review';
       cellChanges(data);
     } catch (error) {
-      compare.textContent = 'Compared with text at open';
+      compare.textContent = 'Text at open · No Git version';
       compare.title = error.message;
     }
     const originals = new Map(data?.originals.map((item) => [item.index, item.text]));
@@ -262,16 +253,18 @@ function mountNotebook(reveal, call) {
   function show(enabled) {
     updating = true;
     bar.hidden = !enabled;
-    document.body.classList.toggle('reviewing', enabled);
     button.setAttribute('aria-pressed', String(enabled));
-    if (!enabled && !panel.hidden) structure.click();
+    const git = comparison.value === 'file';
+    structure.hidden = !git || !structure.textContent;
+    document.body.classList.toggle('show-structure', enabled && git);
+    if ((!enabled || !git) && !panel.hidden) structure.click();
     expanded.clear();
     for (const cell of cells.values()) {
       const view = cell.view;
       view.dispatch(
         review.toggle(view.state, enabled, compact.checked, (type) => controls(cell, type))
       );
-      if (enabled) labelChanges(cell);
+      if (enabled) labelChanges(cell.view);
     }
     updating = false;
     fold();
@@ -279,11 +272,58 @@ function mountNotebook(reveal, call) {
     if (enabled && compact.checked) jump(0);
   }
 
+  // A comparison lives in each cell's own CodeMirror history. Switching
+  // views must never turn a hidden difference into a decision.
+  function select(key, original) {
+    updating = true;
+    comparison.value = key;
+    comparison.disabled = comparison.options.length === 1;
+    for (const cell of cells.values()) {
+      cell.view.dispatch(review.compare(key, original?.(cell)));
+    }
+    updating = false;
+  }
+
+  comparison.onchange = () => {
+    select(comparison.value);
+    show(true);
+  };
+  const mark = $('#checkpoint');
+  mark.onclick = () => {
+    if (mark.disabled) return;
+    if (!comparison.querySelector('[value=checkpoint]')) {
+      comparison.add(new Option('Checkpoint · this tab', 'checkpoint'));
+      mark.textContent = 'Replace checkpoint';
+    }
+    select('checkpoint', (cell) => cell.view.state.doc);
+    compact.checked = false;
+    show(true);
+  };
+
+  function showDisk(fresh = false) {
+    if (!comparison.querySelector('[value=disk]')) {
+      comparison.add(new Option('Disk · at last read', 'disk'));
+    }
+    select('disk', fresh ? (cell) => cm.state.Text.of(cell.saved.split('\n')) : undefined);
+    show(true);
+    if (!compact.checked) jump(0);
+  }
+
+  function leaveDisk(reloading = false) {
+    const selected = comparison.value === 'disk';
+    comparison.querySelector('[value=disk]')?.remove();
+    comparison.disabled = comparison.options.length === 1;
+    if (selected || reloading) {
+      select(comparison.querySelector('[value=checkpoint]') ? 'checkpoint' : 'file');
+      show(reloading || !bar.hidden);
+    }
+  }
+
   button.onclick = async () => {
     if (!started) {
       button.disabled = true;
       try {
-        await start();
+        await prepare(revision);
       } finally {
         button.disabled = false;
       }
@@ -300,7 +340,7 @@ function mountNotebook(reveal, call) {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.isComposing || $('#zoom').open) return;
+      if (event.isComposing || $('#zoom').open || $('#draftCopy').open) return;
       if (dialog.open) {
         if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
           event.preventDefault();
@@ -325,5 +365,5 @@ function mountNotebook(reveal, call) {
       if (cell) reveal(cell, last ? cell.view.state.doc.length : 0);
     }
   }
-  return { onEdit, expose };
+  return { onEdit, expose, prepare, showDisk, leaveDisk };
 }

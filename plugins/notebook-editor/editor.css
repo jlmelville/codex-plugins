@@ -579,6 +579,7 @@ pre {
   font-size: 13px;
 }
 #reviewBar button,
+#reviewBar select,
 #cells .cm-chunkButtons button {
   font:
     500 13px/1.45 system-ui,
@@ -600,8 +601,7 @@ pre {
   accent-color: var(--accent);
   margin: 0;
 }
-#compare {
-  color: var(--gray);
+#checkpoint {
   margin-right: auto;
 }
 #remaining {
@@ -674,6 +674,7 @@ pre {
     sans-serif;
   cursor: pointer;
 }
+#draftCopy,
 #rewrite {
   width: min(640px, 94vw);
   color: CanvasText;
@@ -682,9 +683,17 @@ pre {
   border-radius: 12px;
   padding: 16px;
 }
+#draftCopy::backdrop,
 #rewrite::backdrop {
   background: rgb(0 0 0 / 0.25);
 }
+#copyText {
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+  padding: 8px;
+}
+#copyText,
 #rewriteText {
   width: 100%;
   height: min(42vh, 23rem);
@@ -780,6 +789,8 @@ pre {
   margin: 4px 0 8px;
   background: Canvas;
 }
+#reload,
+#copyDraft,
 #theme,
 #refresh {
   padding: 3px 6px;
@@ -797,7 +808,7 @@ pre {
   grid-column: 2;
   padding-left: 8px;
 }
-body:not(.reviewing) .new-cell {
+body:not(.show-structure) .new-cell {
   display: none;
 }
 #rendered :is(p, li, h1, h2, h3, h4, h5, h6) {
@@ -858,7 +869,8 @@ body:not(.reviewing) .new-cell {
   }
   #status {
     justify-self: end;
-    white-space: nowrap;
+    max-width: 45vw;
+    text-align: right;
   }
   header button {
     justify-content: center;

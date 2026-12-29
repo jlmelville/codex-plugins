@@ -207,3 +207,31 @@ const review = (() => {
     baseline
   };
 })();
+
+// Buttons are built by CodeMirror before they have a document position.
+// Label the mounted ones after layout, including newly scrolled-in passages.
+function labelChanges(editor) {
+  const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
+  for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
+    const chunk = byStart.get(editor.posAtDOM(row));
+    if (!chunk) continue;
+    const { before, after, b } = review.passage(editor.state, chunk);
+    const [kind, keep, restore] = passageLabels(before, after);
+    const label = kind + ' · L' + editor.state.doc.lineAt(b).number;
+    const marker = row.querySelector('small');
+    if (!marker || marker.textContent === label) continue;
+    marker.textContent = label;
+    row.querySelector('[data-action=keep]').textContent = keep;
+    row.querySelector('[data-action=restore]').textContent = restore;
+  }
+}
+
+function passageLabels(before, after) {
+  if (document.querySelector('#compare').value === 'disk') {
+    const kind = !after ? 'Disk only' : !before ? 'Draft only' : 'Disk → draft';
+    return [kind, 'Keep my text', 'Use disk text'];
+  }
+  if (!after) return ['Deletion', 'Keep deletion', 'Restore original'];
+  if (!before) return ['Addition', 'Keep', 'Remove addition'];
+  return ['Change', 'Keep', 'Restore original'];
+}

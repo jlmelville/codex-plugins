@@ -29,9 +29,26 @@ the draft again. **Auto**, **Light** and **Dark** affect the preview only.
 
 Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before closing.
 Save writes all edited Markdown cells. Undo works within each cell. Unsaved
-changes live only in the open tab. In case of a conflict, copy your edits
-before reopening. Output changes made by another application also count
-as a conflict.
+changes live only in the open tab.
+
+## Working alongside another editor
+
+Save your own edits, then choose **Review** and **Set checkpoint** before
+asking someone else to edit the notebook. Use **Compare with** to switch
+between the checkpoint and Git or the text at open. **Replace checkpoint**
+sets a new starting point. Closing or refreshing the tab clears it.
+
+Choose **Reload & review** to read the file again. With a clean draft, the
+editor loads the new text and shows changes against your comparison. With
+unsaved edits, it keeps your draft and compares it with disk, cell by cell.
+Review each difference with **Keep my text**, **Use disk text** or **Rewrite**.
+Choose **Save** to finish. If the file changes again, even just a stored
+plot, repeat **Reload & review** before saving.
+
+To reload a changed notebook in place, every cell needs a unique ID and
+the same position, type and editing permissions as before. If the editor
+cannot match the cells safely, saving stays blocked. Use **Copy edits** to
+select and copy each edited Markdown cell before reopening the notebook.
 
 ## Find
 
@@ -47,7 +64,7 @@ stored results and deletions shown for review.
 Choose **Review** to compare the current draft with the local Git commit
 at the start of review. Staged and unstaged edits are both visible. If
 the notebook has no readable Git version or lacks unique cell IDs, the
-label says **Compared with text at open**. Hover over the label for the reason.
+label says **Text at open · No Git version**. Hover over it for the reason.
 The same comparison stays available after saving and toggling Review.
 
 **Changes only** folds unchanged cells and long unchanged passages. Use
@@ -76,7 +93,7 @@ above 128 MiB or review replies above 12 MiB use the text at open instead.
 ## How saving works
 
 The desktop file tab supplies the absolute path to app-only local tools.
-The interface gets the cell sources, types, positions, editability and a
+The interface gets cell IDs, sources, types, positions, editability and a
 file revision. Opening Preview requests the stored PNGs and plain text.
 Large results travel in parts so even a single PNG can exceed the
 desktop's 16 MiB reply limit. The helper checks the same file revision

@@ -28,6 +28,7 @@ export function page() {
     .join('\n')
     .replace('/* shared review */', () => read('shared/review.js'))
     .replace('/* shared find */', () => read('shared/find.js'))
+    .replace('/* shared disk */', () => read('shared/disk.js'))
     .replace('{{version}}', manifest.version);
   if (/<\/script|<!--/i.test(js)) throw Error('Unsafe sequence in the installed UI');
   return read('ui/editor.html')

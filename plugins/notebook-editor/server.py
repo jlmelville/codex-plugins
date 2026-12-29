@@ -95,7 +95,16 @@ def describe(cells):
         kind = cell.get("cell_type")
         if kind not in ("markdown", "code", "raw"):
             raise Problem("Unsupported notebook cell type.")
-        result.append({"index": index, "kind": kind, "text": source, "editable": editable(cell)})
+        key = cell.get("id")
+        result.append(
+            {
+                "id": key if isinstance(key, str) else None,
+                "index": index,
+                "kind": kind,
+                "text": source,
+                "editable": editable(cell),
+            }
+        )
     return result
 
 
@@ -248,7 +257,7 @@ def writable(path, info):
 
 def save(path, expected, edits):
     raw, info = snapshot(path)
-    conflict = "The file changed on disk. Copy your edits before reopening it."
+    conflict = "The file changed on disk. Choose Reload & review to compare."
     if version(raw) != expected:
         raise Problem(conflict)
     if not writable(path, info):
@@ -385,7 +394,7 @@ def output_page(path, revision, part=0):
         raise Problem("Invalid output part.")
     raw, _ = snapshot(path)
     if version(raw) != revision:
-        raise Problem("The file changed on disk. Reopen it after preserving any unsaved edits.")
+        raise Problem("The file changed on disk. Choose Reload & review to load the new outputs.")
     _, book = validate(raw)
     outputs = list(stored_outputs(book["cells"]))
     data = json.dumps(outputs, ensure_ascii=True, separators=(",", ":"))

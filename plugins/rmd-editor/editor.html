@@ -17,6 +17,7 @@
       <div class="label">
         <strong id="filename">R Markdown Editor</strong>
         <span id="status" role="status">Connecting…</span>
+        <button id="copyDraft" type="button" hidden>Copy draft</button>
         <small id="hint">Preview runs R code</small>
       </div>
       <div class="actions">
@@ -37,6 +38,14 @@
         </button>
         <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
           Review
+        </button>
+        <button
+          type="button"
+          id="reload"
+          title="Check the selected file for changes without running R"
+          disabled
+        >
+          Reload &amp; review
         </button>
         <button
           type="button"
@@ -64,7 +73,13 @@
       </div>
     </header>
     <div id="reviewBar" hidden>
-      <span id="compare"></span>
+      <label>
+        Compare with
+        <select id="compare" disabled>
+          <option value="file">Git</option>
+        </select>
+      </label>
+      <button type="button" id="checkpoint" disabled>Set checkpoint</button>
       <label><input type="checkbox" id="compact" checked />Changes only</label>
       <span id="remaining" role="status"></span>
       <button type="button" id="previous" title="Previous change (Shift+F7)">Previous</button>
@@ -135,6 +150,12 @@
         </div>
       </div>
     </template>
+    <dialog id="draftCopy" aria-labelledby="draftTitle">
+      <strong id="draftTitle">Copy your draft</strong>
+      <p id="copyHint">Use your keyboard’s Copy shortcut to copy the entire source.</p>
+      <textarea aria-label="Draft source" aria-describedby="copyHint" readonly></textarea>
+      <div class="actions"><button type="button">Close</button></div>
+    </dialog>
     <dialog id="rewrite" aria-labelledby="rewriteTitle">
       <strong id="rewriteTitle">Rewrite</strong>
       <div id="rewriteText"></div>
@@ -168,6 +189,7 @@
       'use strict';
       /* vendor */
       /* host.js */
+      /* disk.js */
       /* syntax.js */
       /* review.js */
       /* find.js */

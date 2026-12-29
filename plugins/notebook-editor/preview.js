@@ -1,4 +1,4 @@
-// Only Markdown strings are rendered. Stored plots are fetched once per opening
+// Only Markdown strings are rendered. Stored plots are fetched once per snapshot
 // and never go back through the Markdown renderer, save path or undo history.
 // eslint-disable-next-line max-lines-per-function -- Per-tab scope for the nested handlers.
 function mountPreview(reveal, call) {
@@ -329,10 +329,15 @@ function mountPreview(reveal, call) {
       clearTimeout(current.timer);
       current = null;
       paper.replaceChildren();
-      button.disabled = saving;
+      button.disabled = !!transferring;
       return;
     }
     startPreview();
   };
-  return { changed, follow };
+  function reloaded() {
+    if (!current) return;
+    paper.replaceChildren();
+    startPreview();
+  }
+  return { changed, follow, reloaded };
 }

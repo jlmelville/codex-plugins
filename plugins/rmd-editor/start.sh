@@ -15,6 +15,6 @@ exec "$runtime" --permission --disable-sigusr1 --allow-child-process \
   --allow-fs-read=./.codex-plugin/plugin.json \
   --allow-fs-read=./server.mjs --allow-fs-read=./editor.html \
   --allow-fs-read=./editor.css --allow-fs-read=./app.js \
-  --allow-fs-read=./host.js --allow-fs-read=./mapping.js \
+  --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js \
   --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
   --allow-fs-read=./find.js --allow-fs-read=./syntax.js ./server.mjs

@@ -1,3 +1,4 @@
+const { selectedFile } = require('./core.cjs');
 const protocol = require('protocol');
 // Only Codex can select a document or write its text. Page content is never
 // a messaging peer. The initial handshake must also work in an opaque frame.
@@ -33,7 +34,7 @@ function connect(onOpen) {
       const selected = msg.params?.arguments?.file;
       if (!selected?.resourceUri || !protocol.supports(selected.name)) return;
       file = selected;
-      onOpen(selected);
+      onOpen(selected.name, selectedFile(request, selected.resourceUri, { uniformLines: true }));
     } else if (msg.method === 'ui/resource-teardown') send({ id: msg.id, result: {} });
   }
   async function initialize() {
@@ -49,24 +50,8 @@ function connect(onOpen) {
     if (result.isError) throw Error('Local helper unavailable.');
     return result._meta;
   }
-  async function read() {
-    const uri = file.resourceUri;
-    const result = await request('resources/read', {
-      uri,
-      _meta: { 'openai/resource': { representation: 'text' } }
-    });
-    const resource = result.contents.find((item) => item.uri === uri);
-    if (typeof resource?.text !== 'string') throw Error();
-    const meta = resource._meta?.['openai/resource'];
-    return { text: resource.text, etag: meta?.writable === true && meta.etag };
-  }
-  function write(text, etag) {
-    return request('openai/resources/write', { uri: file.resourceUri, ifMatch: etag, text });
-  }
   return {
     initialize,
-    read,
-    write,
     baseline: () => tool(protocol.review),
     assets: (refs) => tool(protocol.assets, { refs })
   };

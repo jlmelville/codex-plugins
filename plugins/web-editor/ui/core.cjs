@@ -1,4 +1,4 @@
-// Adapter for the two unchanged single-document modules from R Markdown Editor.
+// Adapter for the unchanged single-document modules from R Markdown Editor.
 const cm = {
   state: require('@codemirror/state'),
   view: require('@codemirror/view'),
@@ -14,4 +14,5 @@ document
   .setAttribute('main-field', 'true');
 /* shared review */
 /* shared find */
-module.exports = { review, finder, findButton };
+/* shared disk */
+module.exports = { review, finder, findButton, selectedFile, FileSession, setStatus, labelChanges };
