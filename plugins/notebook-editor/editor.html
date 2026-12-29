@@ -67,9 +67,42 @@
       <button type="button" id="save" disabled>Save <kbd>⌘S</kbd></button>
     </header>
     <nav hidden aria-label="Notebook">
-      <select id="jump" aria-label="Jump to Markdown cell">
-        <option value="">Jump to cell…</option>
-      </select>
+      <button
+        type="button"
+        id="outline"
+        title="Toggle outline (F8)"
+        aria-controls="locations"
+        aria-expanded="false"
+        disabled
+      >
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="1.5"
+        >
+          <path d="M2 3h1m3 0h8M2 8h1m3 0h8M2 13h1m3 0h8" /></svg
+        >Outline
+      </button>
+      <button type="button" id="back" title="Jump back (Shift+F8)" disabled>
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+        >
+          <path d="M6 2 2 6l4 4M2 6h8a4 4 0 0 1 0 8H8" /></svg
+        >Jump back
+      </button>
       <span id="summary"></span>
       <button type="button" id="reload" disabled>Reload &amp; review</button>
       <button type="button" id="copyDraft" hidden>Copy edits</button>
@@ -203,6 +236,25 @@
     </dialog>
     <div hidden id="alert" role="alert"></div>
     <div id="workspace">
+      <aside id="locations" aria-label="Notebook outline" hidden>
+        <div class="outline-search">
+          <input
+            type="text"
+            id="filterOutline"
+            role="combobox"
+            aria-label="Search headings and cells"
+            placeholder="Search headings and cells"
+            aria-controls="destinations"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span id="outlineCount" role="status"></span>
+        </div>
+        <!-- [html-validate-disable-next prefer-native-element -- Wrap long cell captions and keep focus in the filter.] -->
+        <div id="destinations" role="listbox" aria-label="Headings and Markdown cells"></div>
+      </aside>
       <main>
         <div id="cells"></div>
         <div hidden id="empty">This notebook has no Markdown cells.</div>
@@ -224,6 +276,8 @@
       /* find.js */
       /* preview.js */
       /* recovery.js */
+      /* locations.js */
+      /* outline.js */
       /* app.js */
     </script>
   </body>

@@ -13,9 +13,12 @@ const read = (file) => readFileSync(file, 'utf8');
 const { plugins } = JSON.parse(read('.agents/plugins/marketplace.json'));
 for (const [target, name] of [
   ['notebook-editor', 'host.js'],
+  ['notebook-editor', 'locations.js'],
   ['notebook-editor', 'review.js'],
   ['web-editor/shared', 'disk.js'],
   ['web-editor/shared', 'find.js'],
+  ['web-editor/shared', 'locations.js'],
+  ['web-editor/shared', 'outline.js'],
   ['web-editor/shared', 'review.js']
 ]) {
   assert.equal(

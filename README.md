@@ -3,6 +3,24 @@
 Three local editors for writing in the Codex desktop app. [Install the
 editors you want](#install) and [try an example](#try-it).
 
+## Navigate a draft
+
+All three editors have a persistent **Outline**. Toggle it with **F8** or
+the toolbar button. Type to filter, then click a result or use **↑**, **↓**
+and **Enter**. You can choose another result without losing the filter.
+**Jump back** (the back arrow or **Shift+F8**) returns to your previous
+selection, even after edits. Repeat to retrace earlier jumps in the same tab.
+
+| Editor | Search the outline for | Try it in the [examples](#try-it) |
+| --- | --- | --- |
+| Web Page Editor | Headings and link text in the page content | `Try it on paper` |
+| Notebook Editor | Markdown headings, opening lines and cell numbers | `Spacing` |
+| R Markdown Editor | Headings and R chunk labels | `simple-plot` |
+
+The outline includes folded sections. Jumping opens the passage without
+saving the draft or running code. Press **Escape** in the search field
+to close the panel. Loading replacement text from disk clears the jump history.
+
 ## Web Page Editor
 
 [**Web Page Editor**](plugins/web-editor/) puts HTML source beside a live,

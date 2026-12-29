@@ -32,6 +32,7 @@ export default [
     languageOptions: {
       globals: {
         finder: 'readonly',
+        mountOutline: 'readonly',
         review: 'readonly',
         selectedFile: 'readonly',
         FileSession: 'readonly',

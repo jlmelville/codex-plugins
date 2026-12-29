@@ -27,6 +27,14 @@ to get a source tab with the viewer menu.
   in the source. Incomplete tags and HTML entities can make this approximate.
 - Choose **Fit**, **Mobile**, **Tablet** or **Desktop** to check the layout
   at different widths. Choose **Refresh** to reload assets changed on disk.
+- Toggle **Outline** with the button or **F8**. Browse headings or type to
+  include link text in the search. Click a result or use the arrow keys and
+  **Enter** to edit the text, even in a folded section. Links stay inert.
+  The panel keeps your filter until you close it. Press **Escape** in the
+  search field to close it.
+- Use the back arrow or **Shift+F8** to retrace outline jumps. The previous
+  selection follows edits in this tab. Reloading replacement text from disk
+  clears the trail.
 - **Find** searches the draft, including folded text. Use **Enter** and
   **Shift+Enter** to move between matches. **Escape** returns to the source.
 - **Review** compares the draft with the file in Git HEAD, or with the text

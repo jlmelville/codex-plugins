@@ -640,3 +640,145 @@ test('notebook reload keeps late typing and confirms all-disk choices before mar
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
 });
+
+function outlineArticle() {
+  const prose = 'A comparison of the two methods.\n\n'.repeat(50);
+  return [
+    '---\ntitle: Trial\n# YAML comment\n---',
+    'Methods\n=======',
+    '~~~{r first plot, echo=FALSE}\n# R comment\nplot(x)\n~~~',
+    '## Results',
+    '~~~{python}\n# Python comment\n~~~',
+    '~~~{r, label="second plot"}\nplot(y)\n~~~',
+    prose,
+    '## Discussion',
+    '### Results',
+    'The final paragraph.'
+  ].join('\n\n');
+}
+
+test('R Markdown outline reveals folded chunks and maps the return selection through edits', async (t) => {
+  const { page, path, requests, errors } = await trial(t, { visible: false });
+  const saved = outlineArticle();
+  writeFileSync(path, saved);
+  await page.reload();
+  const ui = page.frames()[1];
+  await ui.getByText('Ready', { exact: true }).waitFor();
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const field = ui.getByRole('combobox', { name: 'Search headings and R chunks' });
+  const source = ui.locator('#source .cm-content:focus');
+  await button('Review').click();
+  await button('Set checkpoint').click();
+  await button('Review').click();
+  await replacePhrase(page, ui, 'Discussion', 'Draft heading');
+  await button('Review').click();
+  await ui.getByLabel('Changes only').check();
+  await ui.locator('.cm-collapsedLines').first().waitFor();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await button('Outline').click();
+  await accessibility(ui);
+  const rows = ui.getByRole('listbox').getByRole('option');
+  assert.equal(await rows.count(), 6);
+  await field.fill('results');
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.first().innerText(), /Methods/);
+  assert.match(await rows.last().innerText(), /Draft heading/);
+  await rows.first().click();
+  await source.waitFor();
+  assert.equal(await field.inputValue(), 'results');
+  await rows.last().click();
+  await source.waitFor();
+  for (let i = 0; i < 'Results'.length; i++) await page.keyboard.press('Shift+ArrowRight');
+  await field.fill('plot');
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await source.waitFor();
+  assert.ok(await ui.getByLabel('Changes only').isChecked());
+  await page.keyboard.insertText('# New note\n');
+  await page.keyboard.press('Shift+F8');
+  await source.waitFor();
+  await page.keyboard.insertText('Findings');
+  await field.fill('findings');
+  assert.match(await rows.innerText(), /Draft heading/);
+  await field.press('F8');
+  assert.ok(await field.isHidden());
+  await source.waitFor();
+  assert.equal(read(path), saved);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+s');
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  const expected = saved
+    .replace('Discussion', 'Draft heading')
+    .replace('plot(y)', '# New note\nplot(y)');
+  assert.equal(read(path), expected);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await save(ui, ui.locator('#save'));
+  assert.equal(read(path), expected.replace('### Results', '### Findings'));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+test('notebook outline stays open for a second choice and returns to the edited selection', async (t) => {
+  const { page, path, errors, requests } = await trial(t, { format: 'notebook', visible: false });
+  const data = JSON.parse(read(path));
+  data.cells[0].source.push('\n\n~~~python\n# Hidden\n~~~\n\nSpacing\n-------');
+  const saved = JSON.stringify(data);
+  writeFileSync(path, saved);
+  await page.reload();
+  const ui = page.frames()[1];
+  await ui.getByText('Ready', { exact: true }).waitFor();
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const field = ui.getByRole('combobox', { name: 'Search headings and cells' });
+  const rows = ui.getByRole('listbox').getByRole('option');
+  const focused = (number) => ui.locator('article[data-cell="' + number + '"] .cm-content:focus');
+  await button('Review').click();
+  await button('Set checkpoint').click();
+  await ui.getByLabel('Changes only').check();
+  await ui.locator('.fold').first().waitFor();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await button('Outline').click();
+  await accessibility(ui);
+  assert.equal(await rows.count(), 4);
+  await field.fill('spacing');
+  assert.equal(await rows.count(), 2);
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await focused(4).waitFor();
+  assert.equal(await field.inputValue(), 'spacing');
+  await rows.first().click();
+  await focused(1).waitFor();
+  for (let i = 0; i < 'Spacing'.length; i++) await page.keyboard.press('Shift+ArrowRight');
+  await field.fill('2');
+  await field.press('Enter');
+  await focused(2).waitFor();
+  await field.fill('Four turns');
+  await field.press('Enter');
+  await focused(1).waitFor();
+  await page.keyboard.insertText('Draft ');
+  assert.match(await rows.innerText(), /Draft Four turns/);
+  await button('Outline').click();
+  assert.ok(await field.isHidden());
+  await button('Jump back').click();
+  await focused(2).waitFor();
+  await page.keyboard.press('Shift+F8');
+  await focused(1).waitFor();
+  await page.keyboard.insertText('Distance');
+  assert.equal(read(path), saved);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('F8');
+  await field.fill('spacing');
+  assert.equal(await rows.count(), 2);
+  await field.press('Escape');
+  await focused(1).waitFor();
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await save(ui, ui.locator('#save'));
+  const expected = data.cells[0].source
+    .join('')
+    .replace('Four turns', 'Draft Four turns')
+    .replace('Spacing', 'Distance');
+  const actual = JSON.parse(read(path));
+  assert.equal(actual.cells[0].source.join(''), expected);
+  assert.deepEqual(actual.cells.slice(1), data.cells.slice(1));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});

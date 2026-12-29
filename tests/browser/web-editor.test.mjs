@@ -232,3 +232,71 @@ test('HTML reload refuses mixed endings, then reviews a clean CRLF update with s
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
 });
+
+test('HTML outline jumps to folded link text and keeps the draft selection across edits', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, { visible: false, format: 'html' });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const field = ui.getByRole('combobox', { name: 'Search headings and links' });
+  const rows = ui.getByRole('listbox').getByRole('option');
+  const source = ui.locator('#source .cm-content:focus');
+  const first = '<h2>Part <em>one</em></h2>';
+  const second = '<h2>Part two</h2>';
+  const link = '<a href="https://example.invalid/"\n  >  <b>Notes</b> &amp; t‑SNE</a>';
+  const saved = [
+    '<main><h1>Archive</h1>',
+    '<!-- <h2>Notes</h2> -->',
+    '<script>document.body.innerHTML = "<h2>Notes</h2>"</script>',
+    '<nav><a href="#notes">Notes</a></nav>',
+    first,
+    link,
+    '<p>More prose.</p>\n'.repeat(45),
+    second,
+    link,
+    '</main>'
+  ].join('\n');
+  writeFileSync(path, saved);
+  await button('Reload & review').click();
+  await ui.getByText('Reloaded', { exact: true }).waitFor();
+  await button('Set checkpoint').click();
+  await button('Review').click();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await button('Outline').click();
+  await field.press('Enter');
+  await source.waitFor();
+  await page.keyboard.insertText('My ');
+  await button('Review').click();
+  await ui.getByLabel('Changes only').check();
+  await ui.locator('.cm-collapsedLines').first().waitFor();
+  await accessibility(ui);
+  assert.equal(await rows.count(), 3);
+  await field.fill('notes');
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.first().innerText(), /Part one/);
+  assert.match(await rows.last().innerText(), /Part two/);
+  await field.fill('notes & t-sne');
+  await rows.first().click();
+  await source.waitFor();
+  await rows.last().click();
+  await source.waitFor();
+  for (let i = 0; i < 'Notes'.length; i++) await page.keyboard.press('Shift+ArrowRight');
+  await field.fill('part one');
+  await field.press('Enter');
+  await source.waitFor();
+  await page.keyboard.insertText('Draft ');
+  assert.match(await rows.innerText(), /Draft Part one/);
+  await page.keyboard.press('Shift+F8');
+  await source.waitFor();
+  await page.keyboard.insertText('Essay');
+  assert.ok(await ui.getByLabel('Changes only').isChecked());
+  assert.equal(read(path), saved);
+  await button('Outline').click();
+  await ui.locator('#save').click();
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  const expected = saved
+    .replace('Archive', 'My Archive')
+    .replace('Part <em>', 'Draft Part <em>')
+    .replace(second + '\n' + link, second + '\n' + link.replace('Notes', 'Essay'));
+  assert.equal(read(path), expected);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});

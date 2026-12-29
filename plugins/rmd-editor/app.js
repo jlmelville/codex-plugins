@@ -2,7 +2,7 @@
   const { EditorState } = cm.state;
   const { EditorView, keymap } = cm.view;
   const { history: editHistory, historyKeymap, standardKeymap, undo, undoDepth } = cm.commands;
-  let editor, session;
+  let editor, session, outline;
   const button = document.querySelector('#save');
   const request = connectHost(
     'rmd-editor',
@@ -20,6 +20,7 @@
     return [
       EditorView.contentAttributes.of({
         'aria-label': label,
+        tabindex: '0',
         spellcheck: 'false',
         autocorrect: 'off',
         autocapitalize: 'off',
@@ -64,6 +65,7 @@
           saved: afterSave
         }
       );
+      outline = mountOutline(editor, rmdSyntax.outlineEntries);
       findButton.disabled = preview.disabled = false;
       if (!writable) return setStatus('Read only · Codex did not grant a versioned write.', true);
       setStatus('Ready');
@@ -111,6 +113,7 @@
     if (!session) return;
     session.onEdit(change);
     if (change.docChanged) previewJump = null;
+    outline.update(change);
     updateReview(change);
     updateNavigation(change);
   }

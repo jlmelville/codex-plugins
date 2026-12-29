@@ -131,13 +131,15 @@ const rmdSyntax = (() => {
       ]
     }
   ]);
+  const isRChunk = (info) => /^\{\s*r(?=[\s,}])/i.test(info);
   const documentParser = markdown.configure({
     wrap: cm.common.parseMixed((node, input) => {
       if (node.name === 'FrontMatter') return { parser: yaml };
       if (node.name === 'MathText') return { parser: tex };
       if (node.name === 'FencedCode') {
         const info = node.node.getChild('CodeInfo');
-        if (info && /^(?:\{\s*r(?=[\s,}])|r$)/i.test(input.read(info.from, info.to).trim())) {
+        const header = info ? input.read(info.from, info.to).trim() : '';
+        if (isRChunk(header) || /^r$/i.test(header)) {
           return { parser: r, overlay: (child) => child.name === 'CodeText', bracketed: true };
         }
       }
@@ -181,5 +183,52 @@ const rmdSyntax = (() => {
     });
   }
 
-  return { source, fragment };
+  // Parse the whole draft on demand. The highlighter can stop at the viewport.
+  // Top-level blocks exclude YAML, examples, equations and comments inside R.
+  function outlineEntries({ doc }) {
+    const text = doc.toString();
+    const tree = markdown.parse(text);
+    const entries = [],
+      parents = [];
+    for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+      const heading = headingLocation(text, node);
+      const reference = 'L' + doc.lineAt(node.from).number;
+      if (heading) {
+        const { title, level, at } = heading;
+        parents.length = level - 1;
+        entries.push({
+          kind: 'H' + level,
+          title,
+          reference,
+          start: node.from,
+          parent: parents.findLast(Boolean),
+          at
+        });
+        parents.push(title);
+      } else if (node.name === 'FencedCode') {
+        const info = node.getChild('CodeInfo');
+        if (!info) continue;
+        const header = text.slice(info.from, info.to).trim();
+        if (!isRChunk(header)) continue;
+        const title = chunkName(header) || 'Unnamed chunk';
+        entries.push({
+          kind: 'R',
+          title,
+          reference,
+          start: node.from,
+          parent: parents.findLast(Boolean),
+          at: node.getChild('CodeText')?.from ?? node.from
+        });
+      }
+    }
+    return entries;
+  }
+
+  function chunkName(header) {
+    const options = header.slice(1, -1).trim().slice(1);
+    const label = /(?:^|,)\s*label\s*=\s*([^,]+)/i.exec(options)?.[1] ?? options.split(',')[0];
+    return label.trim().replace(/^(['"])(.*)\1$/, '$2');
+  }
+
+  return { source, fragment, outlineEntries };
 })();

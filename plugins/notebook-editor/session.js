@@ -8,3 +8,10 @@ let revision,
   writable = false;
 if (!navigator.platform.startsWith('Mac')) $('kbd').textContent = 'Ctrl+S';
 let activeCell = null;
+
+function firstVisibleCell() {
+  const edge = $('main').getBoundingClientRect().top;
+  return Array.from(cells.values()).find(
+    (cell) => !cell.row.hidden && cell.row.getBoundingClientRect().bottom > edge
+  );
+}

@@ -36,6 +36,22 @@ keeping just the changed passage editable. For a deletion it uses the
 original context. Highlighting runs locally as you type. It doesn't run
 R, check syntax or change the saved text.
 
+## Jump to a section or R chunk
+
+Toggle **Outline** with the button or **F8**. Type part of a heading or
+chunk label, then click a result or use **↑**, **↓** and **Enter**. The panel
+stays open and keeps your search so you can try another result. Each row
+shows the line number and, where available, the parent heading. Press
+**Escape** in the search field to close the panel.
+
+Use the back arrow or **Shift+F8** to return to your previous cursor or
+selection. Repeat to retrace earlier jumps. Positions follow edits in this
+tab. Loading replacement text from disk clears the trail.
+
+The outline reads the current draft, including folded sections. It lists
+top-level Markdown headings and R chunks with a `{r ...}` fence. It skips
+heading-like comments in code. Jumping never saves or runs R.
+
 ## Find in the source
 
 Click **Find** and type a word or phrase. A short selection fills in the

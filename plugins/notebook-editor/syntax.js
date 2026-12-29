@@ -206,5 +206,5 @@ const rmdSyntax = (() => {
     });
     node.append(text.slice(end));
   }
-  return { source, fragment, code };
+  return { source, fragment, code, markdown };
 })();

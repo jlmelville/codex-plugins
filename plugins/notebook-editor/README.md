@@ -4,9 +4,15 @@
 [try the spiral notebook](../../README.md#try-it).
 
 Open a local Jupyter v4 notebook, choose **Notebook Editor** and grant
-access to the file. Click in any
-Markdown cell to edit its source. Use **Jump to cell** to move through
-long notebooks. The numbers are one-based positions in the full notebook.
+access to the file. Click in any Markdown cell to edit its source.
+
+Toggle **Outline** (F8) to search headings, opening lines or a Markdown cell
+number. Numbers count all notebook cells starting at 1. Click a result or use
+the arrow keys and Enter. The outline stays open so you can try another
+section. Choose **Jump back** (Shift+F8) to return to your previous selection,
+even after closing the outline. Navigation leaves your edits and undo history
+intact. Press Escape in the search field to close the outline.
+
 **Show code** reveals expandable code and raw cells as read-only text.
 The editor highlights Python and R when the notebook declares the language.
 **Ctrl+Home** and **Ctrl+End** move between the ends of the notebook.

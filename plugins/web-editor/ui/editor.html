@@ -20,6 +20,37 @@
         <button id="copyDraft" type="button" hidden>Copy draft</button>
       </div>
       <div class="actions">
+        <button
+          type="button"
+          id="back"
+          title="Jump back (Shift+F8)"
+          aria-label="Jump back"
+          disabled
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.6"
+          >
+            <path d="M7 3 2 8l5 5M2 8h12" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="outline"
+          title="Toggle outline (F8)"
+          aria-expanded="false"
+          aria-controls="locations"
+          disabled
+        >
+          Outline
+        </button>
         <button type="button" id="find" aria-expanded="false" disabled>
           <svg
             aria-hidden="true"
@@ -156,6 +187,25 @@
       </div>
     </dialog>
     <main>
+      <aside id="locations" aria-label="Document outline" hidden>
+        <div class="outline-search">
+          <input
+            type="text"
+            id="filterOutline"
+            role="combobox"
+            aria-label="Search headings and links"
+            placeholder="Search headings and links"
+            aria-controls="destinations"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span id="outlineCount" role="status"></span>
+        </div>
+        <!-- [html-validate-disable-next prefer-native-element -- Wrap long headings and keep focus in the filter.] -->
+        <div id="destinations" role="listbox" aria-label="Headings and links"></div>
+      </aside>
       <section id="source" aria-label="HTML source"></section>
       <section id="pane" aria-label="Preview" hidden>
         <div class="bar">

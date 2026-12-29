@@ -1,5 +1,5 @@
 (() => {
-  // All routes into the source (search, review, preview and the cell menu)
+  // All routes into the source (search, review, preview and the outline)
   // expose the containing cell and any collapsed lines before scrolling.
   function reveal(cell, from = 0, to = from, focus = true) {
     notebook.expose(cell);
@@ -7,8 +7,10 @@
     const view = cell.view,
       selection = cm.state.EditorSelection.single(from, to);
     const effects = [EditorView.scrollIntoView(selection.main, { y: 'center' })];
-    const block = view.lineBlockAt(from);
-    if (block.widget) effects.push(cm.merge.uncollapseUnchanged.of(block.from));
+    for (const pos of new Set([from, to])) {
+      const block = view.lineBlockAt(pos);
+      if (block.widget) effects.push(cm.merge.uncollapseUnchanged.of(block.from));
+    }
     view.dispatch({ selection, effects, userEvent: 'select' });
     if (focus) view.focus();
     preview.follow(cell);
@@ -17,6 +19,7 @@
   const preview = mountPreview(reveal, call);
   const finder = mountFinder(reveal);
   const notebook = mountNotebook(reveal, call);
+  const outline = mountOutline(reveal);
   async function call(name, args) {
     const result = await request('tools/call', { name, arguments: args });
     if (result?.isError) throw Error(result.content?.[0]?.text || 'Notebook operation failed.');
@@ -38,13 +41,6 @@
     }
   }
 
-  function cellCaption(cell, number) {
-    const text = cell.view.state.doc
-      .toString()
-      .trimStart()
-      .replace(/^#+\s*/, '');
-    return number + '  ·  ' + (text.split('\n')[0].slice(0, 64) || 'Empty cell');
-  }
   function addMarkdown(data) {
     const number = data.index + 1,
       row = document.createElement('article');
@@ -64,10 +60,6 @@
       label.className = 'locked';
       label.textContent = 'Read only · locked by notebook';
       row.append(label);
-    }
-    const option = new Option('', String(number));
-    function caption() {
-      option.text = cellCaption(cell, number);
     }
     cell.view = new EditorView({
       parent: host,
@@ -95,21 +87,17 @@
         editHistory(),
         keymap.of([...historyKeymap, ...standardKeymap]),
         EditorView.updateListener.of((change) => {
-          if (change.docChanged) {
-            caption();
-            preview.changed(cell);
-          }
+          if (change.docChanged) preview.changed(cell);
           if (change.selectionSet) preview.follow(cell);
           if (cell.view) {
             documentFile.onEdit(cell, change);
             notebook.onEdit(cell, change);
             finder.onEdit(cell, change);
+            outline.onEdit(cell, change);
           }
         })
       ]
     });
-    caption();
-    $('#jump').add(option);
     cells.set(data.index, cell);
     return row;
   }
@@ -131,21 +119,9 @@
     row.hidden = true;
     return row;
   }
-  $('#jump').onchange = (event) => {
-    if (!event.target.value) return;
-    const cell = cells.get(Number(event.target.value) - 1);
-    event.target.value = '';
-    reveal(cell);
-  };
   $('#context').onchange = (event) => {
-    const main = $('main'),
-      edge = main.getBoundingClientRect().top;
-    const first =
-      main.scrollTop > 0
-        ? Array.from(cells.values()).find(
-            (c) => !c.row.hidden && c.row.getBoundingClientRect().bottom > edge
-          )
-        : null;
+    const main = $('main');
+    const first = main.scrollTop > 0 ? firstVisibleCell() : null;
     const top = first?.row.getBoundingClientRect().top;
     for (const row of document.querySelectorAll('#cells details'))
       row.hidden = !event.target.checked;
@@ -164,7 +140,7 @@
         rows.append(c.kind === 'markdown' ? addMarkdown(c) : addContext(c, data.language));
       $('#cells').append(rows);
       $('#empty').hidden = cells.size > 0;
-      $('#jump').disabled = cells.size === 0;
+      $('#outline').disabled = cells.size === 0;
       $('#summary').textContent =
         cells.size + (cells.size === 1 ? ' Markdown cell' : ' Markdown cells');
       $('#context').closest('label').hidden = cells.size === data.cells.length;

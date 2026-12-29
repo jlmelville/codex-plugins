@@ -15,4 +15,15 @@ document
 /* shared review */
 /* shared find */
 /* shared disk */
-module.exports = { review, finder, findButton, selectedFile, FileSession, setStatus, labelChanges };
+/* shared locations */
+/* shared outline */
+module.exports = {
+  review,
+  finder,
+  findButton,
+  selectedFile,
+  FileSession,
+  setStatus,
+  labelChanges,
+  mountOutline
+};

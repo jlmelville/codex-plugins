@@ -1,10 +1,11 @@
 const { EditorState } = require('@codemirror/state');
 const { EditorView, highlightActiveLine } = require('@codemirror/view');
 const { connect } = require('./host.cjs');
-const { review, finder, findButton, FileSession, setStatus } = require('./core.cjs');
+const { review, finder, findButton, FileSession, setStatus, mountOutline } = require('./core.cjs');
 const { mountReview } = require('./review-ui.cjs');
 const { mountPreview } = require('./preview.cjs');
 const syntax = require('./syntax.cjs');
+const { outlineEntries } = require('./outline.cjs');
 
 function mount(host, file, initial) {
   const writable = !!initial.etag && !initial.mixed;
@@ -25,7 +26,12 @@ function mount(host, file, initial) {
   });
   const views = mountReview(editor);
   const session = new FileSession(editor, file, initial, { ...views, baseline: host.baseline });
-  listeners.push((change) => session.onEdit(change), views.update, mountPreview(editor, host));
+  listeners.push(
+    (change) => session.onEdit(change),
+    views.update,
+    mountOutline(editor, outlineEntries).update,
+    mountPreview(editor, host)
+  );
   findButton.onclick = () => finder.toggle(editor);
   findButton.disabled = false;
   setStatus(

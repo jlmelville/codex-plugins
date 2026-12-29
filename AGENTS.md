@@ -7,9 +7,9 @@
   and Notebook templates list classic scripts in execution order. The R Markdown
   launcher needs a read grant for each new source file. Web Page Editor
   assembles a static registry of UI modules in `server/page.mjs`.
-- Edit shared code in R Markdown Editor. Copy `host.js` and `review.js` into
-  Notebook Editor. Copy `disk.js`, `find.js` and `review.js` into Web Page
-  Editor's `shared/`.
+- Edit shared code in R Markdown Editor. Copy `host.js`, `locations.js` and
+  `review.js` into Notebook Editor. Copy `disk.js`, `find.js`, `locations.js`,
+  `outline.js` and `review.js` into Web Page Editor's `shared/`.
   Checks enforce equality. Notebook search uses separate cell histories.
 - Preserve the selected-file boundary. R Markdown and HTML use conditional
   desktop writes. Notebook saves may replace only editable Markdown sources.
