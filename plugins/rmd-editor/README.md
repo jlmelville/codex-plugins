@@ -10,6 +10,9 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 - **Preview** opens the saved file beside the source. With unsaved edits,
   the button becomes **Save & Preview**. Rendering starts after Codex
   confirms the save. A failed save leaves your draft in the editor.
+  Preview checks its private copy against the last saved text before running R.
+  If another writer changed the file, choose **Reload & review** and check the
+  new code before refreshing. The check covers only the selected file.
 - With live preview active, **Save & Preview** or the save shortcut refreshes the preview.
   You can keep typing during a render. The latest save takes priority.
 - Scroll or move the caret in the source to bring the corresponding
@@ -188,7 +191,7 @@ CSS and the adjacent `figures/` folder. Standalone Quarto executes R in the
 original source directory. For pkgdown the editor also copies package
 metadata, help files and site assets. Chunks run in the temporary article
 directory. Other articles, arbitrary project files and newly edited package
-code are outside this preview. The limits are 90 seconds and 16 MiB of HTML.
+code are outside this preview. The limits are 90 seconds and 16 MiB for the encoded response.
 No preview server needs to stay running.
 
 For articles that use a package under development, the renderer looks in
@@ -245,11 +248,12 @@ dependencies, and Pandoc. These installations can change independently.
 
 - `.codex-plugin/plugin.json` registers the plugin. `.mcp.json` runs
   `start.sh`, which selects Node and grants it read access to the plugin
-  manifest, `server.mjs` and the local editor files. Node needs permission to
+  manifest, `server.mjs`, `renderer.mjs` and the local editor files. Node needs permission to
   start Git and the renderers. Its
   file permissions do not extend to those child processes.
 - `server.mjs` provides the editor and app-only review and preview actions
-  over stdio. Both take no arguments. Desktop supplies the current
+  over stdio. Review takes no arguments. Preview takes the expected saved
+  text for comparison only. Desktop supplies the current
   absolute file path in tool metadata. The Git text or HTML is returned
   in component metadata. No chat turn is needed to edit, save or preview.
 - `preview.sh` runs through the system shell under the platform's

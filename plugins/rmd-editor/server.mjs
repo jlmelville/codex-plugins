@@ -1,4 +1,5 @@
 // Desktop owns file reads and writes. Only the app's preview tool runs the local renderer.
+import { runPreview, maxBytes } from './renderer.mjs';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
@@ -44,7 +45,12 @@ const preview = {
   name: 'preview_rmd',
   title: 'Render saved R Markdown with pkgdown or Quarto',
   description: 'Runs the open document’s R code locally and returns a static HTML preview.',
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  inputSchema: {
+    type: 'object',
+    properties: { expected: { type: 'string' } },
+    required: ['expected'],
+    additionalProperties: false
+  },
   _meta: { ui: { visibility: ['app'] } }
 };
 const baseline = {
@@ -67,8 +73,7 @@ function currentFile(params) {
   return typeof path === 'string' &&
     isAbsolute(path) &&
     /\.rmd$/i.test(path) &&
-    !path.includes('\0') &&
-    !Object.keys(params.arguments ?? {}).length
+    !path.includes('\0')
     ? path
     : null;
 }
@@ -104,7 +109,7 @@ async function committed(path) {
   }
 }
 
-async function render(path) {
+async function render(path, expected) {
   // Never retry an isolated render outside its platform's network restrictions.
   const linux = process.platform === 'linux';
   if (!linux && process.platform !== 'darwin') {
@@ -120,14 +125,12 @@ async function render(path) {
       : '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
   };
   try {
-    const { stdout } = await run(launcher, [...flags, '/bin/sh', './preview.sh', path], {
-      // Desktop can replace the installed directory while this server is running.
-      // Resolve the path again so the child does not inherit a deleted directory.
-      cwd: import.meta.dirname,
-      timeout: 90000,
-      maxBuffer: 16 * 1024 * 1024,
-      env
-    });
+    const stdout = await runPreview(
+      launcher,
+      [...flags, '/bin/sh', './preview.sh', path],
+      expected,
+      { env }
+    );
     if (!stdout.includes('<html')) return problem('The renderer returned no HTML.');
     // Component-only result, never part of the conversation.
     return { result: { content: [], _meta: { html: stdout } } };
@@ -135,30 +138,40 @@ async function render(path) {
     return renderError(error, linux);
   }
 }
-function renderError(error, linux) {
-  if (linux && (error.code === 'ENOENT' || error.stderr?.startsWith('unshare:'))) {
+
+function renderError({ code, stderr = '', killed }, linux) {
+  if (code === 42 && stderr.trim() === 'Source changed before preview.')
+    return { result: { content: [], _meta: { sourceChanged: true } } };
+  if (linux && (code === 'ENOENT' || stderr.startsWith('unshare:'))) {
     return problem(
       'WSL preview needs /usr/bin/unshare with user and network namespaces. ' +
         'Rendering stopped. ' +
-        (error.stderr?.trim().slice(0, 250) || 'Launcher unavailable.')
+        (stderr.trim().slice(0, 250) || 'Launcher unavailable.')
     );
   }
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
+  if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER')
     return problem('Preview output exceeded the 16 MiB preview limit.');
-  if (error.killed) return problem('Preview timed out after 90 seconds.');
-  const message = error.stderr
-    ?.trim()
+  if (killed) return problem('Preview timed out after 90 seconds.');
+  const message = stderr
+    .trim()
     .slice(-1500)
     .replace(/^[\s\S]*?^Error:\s*/m, '');
   return problem(message || 'Could not render the saved file.');
 }
 
+function fileTool(params) {
+  const path = currentFile(params);
+  if (!path) return problem('Reopen a local .Rmd file in Codex.');
+  const args = params.arguments ?? {};
+  const count = Object.keys(args).length;
+  if (params.name === baseline.name && count === 0) return committed(path);
+  if (params.name === preview.name && count === 1 && typeof args.expected === 'string')
+    return render(path, args.expected);
+  return problem('Reopen a local .Rmd file in Codex.');
+}
+
 function toolCall(params) {
-  if (params.name === preview.name || params.name === baseline.name) {
-    const path = currentFile(params);
-    if (!path) return problem('Reopen a local .Rmd file in Codex.');
-    return params.name === preview.name ? render(path) : committed(path);
-  }
+  if (params.name === preview.name || params.name === baseline.name) return fileTool(params);
   const file = params.arguments?.file;
   if (
     params.name === open.name &&
@@ -218,6 +231,15 @@ async function reply(method, params) {
   }
 }
 
+// JSON escaping can push an otherwise valid render past the desktop line limit.
+function encodeReply(id, response) {
+  const encode = (value) => JSON.stringify({ jsonrpc: '2.0', id, ...value });
+  const line = encode(response);
+  return Buffer.byteLength(line) <= maxBytes
+    ? line
+    : encode(problem('The encoded response exceeded the 16 MiB limit.'));
+}
+
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 for await (const line of lines) {
   let request;
@@ -231,5 +253,5 @@ for await (const line of lines) {
   }
   if (request?.id === undefined) continue;
   const response = await reply(request.method, request.params ?? {});
-  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, ...response }) + '\n');
+  process.stdout.write(encodeReply(request.id, response) + '\n');
 }

@@ -21,6 +21,7 @@ export R_LIBS="$cache/rmd-editor/R-library${R_LIBS:+:$R_LIBS}"
 # Both renderers can write beside the input. Give them a private copy.
 work=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/rmd-preview.XXXXXXXX")
 trap '/bin/rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 input=$work
 root=${dir%/vignettes/articles}
 if [ "$root" != "$dir" ] && [ -f "$root/DESCRIPTION" ] && [ -f "$root/_pkgdown.yml" ]; then
@@ -32,6 +33,13 @@ if [ "$root" != "$dir" ] && [ -f "$root/DESCRIPTION" ] && [ -f "$root/_pkgdown.y
 fi
 
 /bin/cp "$src" "$input/"
+# Only render the private disk copy. Stdin is an equality check against the
+# tab's last confirmed text and is never used as executable input.
+if ! /usr/bin/cmp -s "$input/${src##*/}" -; then
+  echo "Source changed before preview." >&2
+  exit 42
+fi
+exec </dev/null
 for css in "$dir"/*.css; do
   if [ -f "$css" ]; then /bin/cp "$css" "$input/"; fi
 done
@@ -41,8 +49,10 @@ fi
 
 # Both renderers pass these preview-only options to their existing Pandoc run.
 set -- --lua-filter "$PWD/math.lua" --include-in-header "$PWD/math.html"
+# An explicit wait lets the shell clean up on TERM even if the renderer
+# ignores it and the process group needs a later KILL.
 if [ "$input" != "$work" ]; then
-  Rscript --vanilla ./pkgdown.R "$work" "${src##*/}" "$@"
+  Rscript --vanilla ./pkgdown.R "$work" "${src##*/}" "$@" &
 else
   if ! command -v "$quarto" >/dev/null 2>&1; then
     echo "Cannot find Quarto on the preview path." >&2
@@ -50,5 +60,6 @@ else
   fi
   cd "$work"
   "$quarto" render "$work/${src##*/}" --to html --output - --embed-resources --execute-dir "$dir" \
-    -M html-math-method:mathml "$@"
+    -M html-math-method:mathml "$@" &
 fi
+wait "$!"

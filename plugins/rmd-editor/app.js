@@ -297,7 +297,9 @@
     if (paused) {
       progress.textContent = !dirty
         ? 'Preview out of date · Refresh to run R'
-        : 'Preview paused · Showing an earlier version';
+        : frame.hidden
+          ? 'Preview paused'
+          : 'Preview paused · Showing an earlier version';
       return;
     }
     progress.textContent = busy
@@ -463,8 +465,13 @@
     errorBox.hidden = true;
     session.update();
     try {
-      const result = await request('tools/call', { name: 'preview_rmd', arguments: {} });
+      const expected = session.saved.raw;
+      const result = await request('tools/call', { name: 'preview_rmd', arguments: { expected } });
       if (pane.hidden || queued || paused) return;
+      if (result._meta?.sourceChanged) {
+        if (editor.state.readOnly) throw new Error('File changed on disk. Reopen the file.');
+        return session.conflict('File changed on disk. Reload & review before previewing.');
+      }
       display(previewHtml(result), follow);
     } catch (error) {
       errorBox.textContent = error.message;

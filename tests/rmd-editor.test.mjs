@@ -96,10 +96,12 @@ test('preview only accepts a desktop-supplied absolute R Markdown path', () => {
   const tool = request('tools/list').tools.find((candidate) => candidate.name === 'preview_rmd');
   assert.deepEqual(tool._meta.ui.visibility, ['app']);
   for (const [path, args] of [
-    [undefined, {}],
-    ['relative.Rmd', {}],
-    ['/tmp/file.txt', {}],
-    ['/tmp/file.Rmd', { path: '/tmp/other.Rmd' }]
+    [undefined, { expected: 'text' }],
+    ['relative.Rmd', { expected: 'text' }],
+    ['/tmp/file.txt', { expected: 'text' }],
+    ['/tmp/file.Rmd', {}],
+    ['/tmp/file.Rmd', { expected: 5 }],
+    ['/tmp/file.Rmd', { expected: 'x', path: '/tmp/other.Rmd' }]
   ]) {
     const result = request('tools/call', {
       name: tool.name,
@@ -128,20 +130,24 @@ test('an open editor finds the new preview script after Codex replaces its direc
       ...server.env,
       NODE_OPTIONS: '--allow-fs-read=./probe.mjs --import=./probe.mjs'
     },
-    timeout: 5000
+    timeout: 15000
   });
   t.after(() => child.kill());
   const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  async function preview(id) {
+  async function preview(id, tooLarge = false) {
     const params = {
       name: 'preview_rmd',
-      arguments: {},
+      arguments: { expected: 'saved text' },
       _meta: { 'openai/resource': { path: resolve(dir, 'missing.Rmd') } }
     };
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params }) + '\n');
     const { value } = await replies.next();
     assert.ok(value, 'The preview server exited without a reply');
     const { result } = JSON.parse(value);
+    if (tooLarge) {
+      assert.equal(result.isError, true);
+      return result.content[0].text;
+    }
     assert.ok(!result.isError, result.content[0]?.text);
     return result._meta.html;
   }
@@ -151,6 +157,9 @@ test('an open editor finds the new preview script after Codex replaces its direc
   cpSync(root, install, { recursive: true });
   writeFileSync(script, '<html>replacement</html>');
   assert.equal(await preview(2), '<html>replacement</html>');
+  // Fits the output buffer, but quoting it in JSON would exceed 16 MiB.
+  writeFileSync(script, '<html>' + '"'.repeat(9 * 1024 * 1024));
+  assert.match(await preview(3, true), /encoded response exceeded/);
 });
 
 test('review reads only the selected file from HEAD and leaves staged and local edits alone', (t) => {
