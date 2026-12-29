@@ -641,6 +641,10 @@ test('notebook reload keeps late typing and confirms all-disk choices before mar
   assert.deepEqual(errors, []);
 });
 
+// A literal lowercase z sends key="z" even with Shift held, which CodeMirror
+// can handle as another Undo on Linux. Let Chromium apply Shift to the key.
+const redoShortcut = 'ControlOrMeta+Shift+KeyZ';
+
 function outlineArticle() {
   const prose = 'A comparison of the two methods.\n\n'.repeat(50);
   return [
@@ -711,7 +715,7 @@ test('R Markdown outline reveals folded chunks and maps the return selection thr
     .replace('Discussion', 'Draft heading')
     .replace('plot(y)', '# New note\nplot(y)');
   assert.equal(read(path), expected);
-  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.keyboard.press(redoShortcut);
   await save(ui, ui.locator('#save'));
   assert.equal(read(path), expected.replace('### Results', '### Findings'));
   assert.deepEqual(errors, []);
@@ -770,7 +774,7 @@ test('notebook outline stays open for a second choice and returns to the edited 
   assert.equal(await rows.count(), 2);
   await field.press('Escape');
   await focused(1).waitFor();
-  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.keyboard.press(redoShortcut);
   await save(ui, ui.locator('#save'));
   const expected = data.cells[0].source
     .join('')
