@@ -3,8 +3,7 @@ function mountNotebook(reveal, call) {
   const button = $('#review'),
     bar = $('#reviewBar'),
     compact = $('#compact');
-  const dialog = $('#rewrite'),
-    panel = $('#structural'),
+  const panel = $('#structural'),
     structure = $('#structure');
   const comparison = $('#compare');
   const expanded = new Set(),
@@ -296,8 +295,7 @@ function mountNotebook(reveal, call) {
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.isComposing || $('#zoom').open || $('#draftCopy').open) return;
-      if (dialog.open) return;
+      if (event.isComposing || $('dialog[open]')) return;
       if (event.key === 'F7' && !bar.hidden) {
         event.preventDefault();
         jump(event.shiftKey ? -1 : 1);
