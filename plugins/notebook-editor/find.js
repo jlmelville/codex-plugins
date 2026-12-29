@@ -21,7 +21,8 @@ function mountFinder(reveal) {
   const current = cm.view.Decoration.mark({ class: 'cm-searchMatch cm-searchMatch-selected' });
   let hits = [],
     selected = -1,
-    timer;
+    timer,
+    pending = false;
   const ranges = new Map();
 
   function highlight(cell) {
@@ -128,7 +129,13 @@ function mountFinder(reveal) {
     if (change.docChanged) {
       clearTimeout(timer);
       // Dispatching decorations from a CodeMirror update listener is reentrant.
-      queueMicrotask(refresh);
+      // A reload can replace many cells in this same turn.
+      if (pending) return;
+      pending = true;
+      queueMicrotask(() => {
+        pending = false;
+        refresh();
+      });
     } else if (change.selectionSet && cell.view.hasFocus) {
       const hit = hits[selected],
         { from, to } = change.state.selection.main;
