@@ -242,6 +242,59 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `npm run test:browser` | Drive all editors in headless Chrome with disposable Git files and check HTML asset boundaries |
 | `TEST_QUARTO=1 npm run test:browser` | Exercise the full local [Quarto preview](plugins/rmd-editor/) on the trusted example |
 
+### Try R Markdown Editor without restarting Codex
+
+From a development checkout with the [preview prerequisites](#r-markdown-editor-1),
+run `npm run try:editor -- rmd`. Playwright opens a separate Chrome window on
+a temporary Git copy of `examples/try-me.Rmd` and prints its path. The
+`editor.invalid` address is served in memory. No local web server is needed.
+
+**Preview** runs R through Quarto. **Save** writes to the temporary copy.
+Choose **Review** and **Set checkpoint**. Use **Add external edit** in the
+trial footer to append a paragraph on disk. **Reload & review** brings the
+change into the editor. Now edit a word and add another external edit before
+saving. Choose **Save & Preview**, then **Reload & review**. Keep your word,
+use the new paragraph from disk and choose **Save & Preview** again. Both
+edits should appear in the preview.
+
+Refreshing the browser tab discards unsaved edits and the checkpoint.
+Closing the tab deletes the copy, including saved edits. Run the command again
+to pick up plugin source changes. The trial supplies file selection and
+conditional writes. Check viewer routing and permissions in Codex.
+
+### Try Web Page Editor without restarting Codex
+
+Run `npm run try:editor -- html` from the development checkout. It opens
+a separate Chrome window with a disposable Git copy of `examples/try-me.html`.
+The preview follows your draft with page scripts disabled.
+
+1. Change a heading and save. Choose **Review** and **Set checkpoint**.
+2. Edit the first paragraph without saving. Choose **Add external edit** in
+   the footer to insert another paragraph on disk.
+3. Choose **Reload & review**. Keep your wording and choose **Use disk text**
+   for the new paragraph. Check the preview and save. To try another conflict,
+   add a second external edit before saving and repeat the review.
+
+The trial needs no web server. Refreshing the browser discards unsaved text
+and the checkpoint. Closing the tab removes the temporary copy.
+
+### Try Notebook Editor without restarting Codex
+
+Run `npm run try:editor -- notebook` from the development checkout. Chrome
+opens a temporary Git copy of `examples/try-me.ipynb`. Preview uses Pandoc
+and the stored plot. The trial never executes notebook cells.
+
+1. Choose **Review** and **Set checkpoint**. Edit a word in the first
+   Markdown cell without saving.
+2. Choose **Add external edit** in the footer. A second writer adds a
+   paragraph to the last Markdown cell on disk.
+3. Choose **Reload & review**. Select **Keep my text** for your word and
+   **Use disk text** for the new paragraph. To test a second conflict, add
+   another external edit before saving. Review the latest changes and save.
+4. Check both edits in **Preview**. Refresh the browser to reopen the saved
+   copy. Refreshing discards the checkpoint and any unsaved text. Closing
+   the tab deletes the copy.
+
 ### How the checks work
 
 Each server assembles one offline HTML resource. For R Markdown and Notebook

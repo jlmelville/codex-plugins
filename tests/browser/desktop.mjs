@@ -98,39 +98,51 @@ function renderFixture(path) {
   };
 }
 
-export async function open(t, page, name, path) {
+// Only the host page may relay requests. Playwright bindings also exist
+// inside preview frames and survive navigation away from the editor.
+export async function open(t, page, name, path, options = {}) {
+  const { host, quarto = process.env.TEST_QUARTO === '1' } = options;
   const plugin = await startServer(t, name, path);
   const file = { name: basename(path), resourceUri: 'desktop://selected' };
-  await page.exposeFunction('relay', async (method, params) => {
+  await page.exposeBinding('relay', async ({ frame }, method, params) => {
+    assert.ok(frame === page.mainFrame() && frame.url() === (host?.url ?? 'about:blank'));
     if (method === 'ui/initialize') return {};
     if (method === 'tools/call') {
-      if (params.name === 'preview_rmd' && process.env.TEST_QUARTO !== '1')
-        return renderFixture(path);
+      if (params.name === 'preview_rmd' && !quarto) return renderFixture(path);
       return plugin.call(params);
     }
     assert.ok(['rmd-editor', 'web-editor'].includes(name));
     return desktopFile(path, file, method, params);
   });
-  await page.setContent(
-    '<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe sandbox="allow-scripts allow-same-origin"></iframe>'
-  );
-  await page.evaluate(
-    ({ html, handle }) => {
-      const frame = document.querySelector('iframe');
-      window.onmessage = async (event) => {
-        if (event.source !== frame.contentWindow) return;
-        const { method, params, id } = event.data;
-        const send = (data) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...data }, '*');
-        if (method === 'ui/notifications/initialized') {
-          send({ method: 'ui/notifications/tool-input', params: { arguments: { file: handle } } });
-          return;
-        }
-        send({ id, result: await window.relay(method, params) });
-      };
-      frame.srcdoc = html;
-    },
-    { html: plugin.html, handle: file }
-  );
+  const shell =
+    '<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style><iframe sandbox="allow-scripts allow-same-origin"></iframe>';
+  const attach = () =>
+    page.evaluate(
+      ({ html, handle }) => {
+        const frame = document.querySelector('iframe');
+        window.onmessage = async (event) => {
+          if (event.source !== frame.contentWindow) return;
+          const { method, params, id } = event.data;
+          const send = (data) => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...data }, '*');
+          if (method === 'ui/notifications/initialized') {
+            send({
+              method: 'ui/notifications/tool-input',
+              params: { arguments: { file: handle } }
+            });
+            return;
+          }
+          send({ id, result: await window.relay(method, params) });
+        };
+        frame.srcdoc = html;
+      },
+      { html: plugin.html, handle: file }
+    );
+  if (host) {
+    await host.load(page, shell, attach);
+  } else {
+    await page.setContent(shell);
+    await attach();
+  }
   const ui = page.frames()[1];
   await ui.getByText('Ready', { exact: true }).waitFor();
   return ui;

@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { open } from './desktop.mjs';
+import { trial } from './try-editor.mjs';
 import { fixture, read, browserPage, accessibility, checkConflict } from './fixtures.mjs';
 
 // Click a specific occurrence on a real rendered line. The saved file must
@@ -118,4 +119,116 @@ test('preview uses local assets, refreshes CSS and keeps page behavior inert', a
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   assert.equal(read(path), markup);
+});
+
+async function externalParagraph(page, number) {
+  await page.getByRole('button', { name: 'Add external edit' }).click();
+  await page.getByText('Edit ' + number + ' on disk', { exact: false }).waitFor();
+}
+
+test('HTML checkpoints and disk review preserve both edits and the rest of the page', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, { visible: false, format: 'html' });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const compare = ui.locator('#compare');
+  const remaining = () => ui.locator('#remaining').innerText();
+  const original = read(path);
+  await button('Preview').click();
+  const preview = ui.childFrames()[0];
+  await clickWord(preview.locator('h2'), 'paper');
+  await page.keyboard.insertText('plain ');
+  await ui.locator('#save').click();
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  const saved = original.replace('Try it on paper', 'Try it on plain paper');
+  assert.equal(read(path), saved);
+  await button('Review').click();
+  await button('Set checkpoint').click();
+  await button('Review').click();
+  await preview.getByText('Try it on plain paper').waitFor();
+  await clickWord(preview.locator('main p').first(), 'circle');
+  await page.keyboard.insertText('blue ');
+  await preview.getByText(/blue circle growing/).waitFor();
+  await externalParagraph(page, 1);
+  const first = saved.replace(
+    '    </main>',
+    '      <p>External edit 1 from the standalone trial.</p>\n    </main>'
+  );
+  assert.equal(read(path), first);
+  await page.keyboard.press('ControlOrMeta+s');
+  await ui.getByText(/changed on disk/).waitFor();
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  assert.equal(await remaining(), '2 left');
+  await button('Copy draft').click();
+  const draft = ui.getByRole('textbox', { name: 'Draft source' });
+  assert.equal(await draft.inputValue(), saved.replace('circle growing', 'blue circle growing'));
+  await button('Close').click();
+  await button('Keep my text').first().click();
+  await compare.selectOption('file');
+  await ui.locator('#save').click();
+  assert.equal(await compare.inputValue(), 'disk');
+  assert.equal(await remaining(), '1 left');
+  await button('Use disk text').click();
+  await preview.getByText(/External edit 1/).waitFor();
+  assert.equal(read(path), first);
+
+  await externalParagraph(page, 2);
+  const latest = read(path);
+  await ui.locator('#save').click();
+  await ui.getByText(/changed on disk/).waitFor();
+  assert.equal(read(path), latest);
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  await button('Keep my text').first().click();
+  await button('Use disk text').click();
+  await ui.getByText(/Review complete/).waitFor();
+  await page.keyboard.press('ControlOrMeta+s');
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  assert.equal(read(path), latest.replace('circle growing', 'blue circle growing'));
+  assert.equal(await compare.inputValue(), 'checkpoint');
+  assert.equal(await remaining(), '2 left');
+  await compare.selectOption('file');
+  assert.equal(await remaining(), '3 left');
+  await preview.getByText(/External edit 2/).waitFor();
+  await preview.getByText(/blue circle growing/).waitFor();
+  await preview.locator('svg path').waitFor();
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
+});
+
+test('HTML reload refuses mixed endings, then reviews a clean CRLF update with scripts inert', async (t) => {
+  const { path, original } = fixture(t, 'html');
+  const { page, requests, errors } = await browserPage(t);
+  const ui = await open(t, page, 'web-editor', path);
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  await button('Preview').click();
+  await button('Review').click();
+  await button('Set checkpoint').click();
+  const mixed = original.replace('\n', '\r\n');
+  writeFileSync(path, mixed);
+  await button('Reload & review').click();
+  await ui.getByText(/Mixed or unsupported/).waitFor();
+  await ui.locator('#save').click();
+  assert.equal(read(path), mixed);
+  const latest = original
+    .replace(
+      '    </main>',
+      '      <p>Disk paragraph</p>\n    </main>\n    <script>document.body.remove()</script>'
+    )
+    .replaceAll('\n', '\r\n');
+  writeFileSync(path, latest);
+  await button('Reload & review').click();
+  await ui.getByText('Reloaded', { exact: true }).waitFor();
+  assert.equal(await ui.locator('#compare').inputValue(), 'checkpoint');
+  assert.ok(await ui.locator('#save').isDisabled());
+  const preview = ui.childFrames()[0];
+  await preview.getByText('Disk paragraph', { exact: true }).waitFor();
+  assert.equal(await preview.locator('script').count(), 0);
+  await button('Review').click();
+  await clickWord(preview.locator('main p').first(), 'circle');
+  await page.keyboard.insertText('green ');
+  await ui.locator('#save').click();
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  assert.equal(read(path), latest.replace('circle growing', 'green circle growing'));
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
 });

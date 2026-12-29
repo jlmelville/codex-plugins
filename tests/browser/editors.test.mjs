@@ -1,7 +1,19 @@
 import { test } from 'node:test';
+import { writeFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { open } from './desktop.mjs';
+import { trial } from './try-editor.mjs';
 import { read, fixture, accessibility, browserPage, checkConflict } from './fixtures.mjs';
+
+async function replacePhrase(page, ui, phrase, replacement) {
+  await ui.getByRole('button', { name: 'Find', exact: true }).click();
+  const field = ui.getByRole('textbox', { name: /Find in/ });
+  await field.fill(phrase);
+  await field.press('Enter');
+  await ui.locator('.cm-searchMatch-selected').first().waitFor();
+  await field.press('Escape');
+  await page.keyboard.insertText(replacement);
+}
 
 for (const [name, ext, phrase] of [
   ['notebook-editor', 'ipynb', 'winds around'],
@@ -15,13 +27,7 @@ for (const [name, ext, phrase] of [
       const { page, requests, errors } = await browserPage(t);
       const ui = await open(t, page, name, path);
       const button = (label) => ui.getByRole('button', { name: label, exact: true });
-      await button('Find').click();
-      const field = ui.getByRole('textbox', { name: /Find in/ });
-      await field.fill(phrase);
-      await field.press('Enter');
-      await ui.locator('.cm-searchMatch-selected').first().waitFor();
-      await field.press('Escape');
-      await page.keyboard.insertText('edited words');
+      await replacePhrase(page, ui, phrase, 'edited words');
       assert.equal(read(path), original);
       await button('Review').click();
       const comparison = ui.locator('#compare');
@@ -92,3 +98,545 @@ async function checkPreview(t, ui, ext, path, original) {
     await save(ui, ui.locator('#save'));
   }
 }
+
+test('reloading the standalone trial reopens only the saved copy', async (t) => {
+  const original = read('examples/try-me.Rmd');
+  const { page, ui, path, requests, errors } = await trial(t, { visible: false });
+  const source = ui.locator('main .cm-content');
+  await source.press('ControlOrMeta+a');
+  await page.keyboard.insertText('Saved paragraph.');
+  await page.keyboard.press('ControlOrMeta+s');
+  await ui.getByText('Saved', { exact: true }).waitFor();
+  await page.keyboard.insertText(' Draft only.');
+  await ui.getByText('Unsaved', { exact: true }).waitFor();
+
+  await page.reload();
+  const reopened = page.frameLocator('iframe').first();
+  await reopened.getByText('Ready', { exact: true }).waitFor();
+  const text = await reopened.locator('main .cm-content').innerText();
+  assert.equal(text, 'Saved paragraph.');
+  assert.equal(read(path), 'Saved paragraph.');
+  assert.equal(read('examples/try-me.Rmd'), original);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
+});
+
+test('a saved R Markdown checkpoint separates later edits from earlier Git changes', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, { visible: false });
+  const original = read(path);
+  const saved = original.replace('Testing the editor', 'Plotting powers');
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const compare = ui.getByRole('combobox', { name: 'Compare with' });
+  const mark = button('Set checkpoint');
+  const remaining = () => ui.locator('#remaining').innerText();
+
+  await replacePhrase(page, ui, 'Testing the editor', 'Plotting powers');
+  await button('Review').click();
+  await mark.waitFor();
+  assert.ok(await mark.isDisabled());
+  await save(ui, ui.locator('#save'));
+  await mark.click();
+  assert.equal(await compare.inputValue(), 'checkpoint');
+  assert.equal(await remaining(), 'All reviewed');
+  await replacePhrase(page, ui, 'Try changing', 'Change');
+  assert.equal(await remaining(), '1 left');
+  await compare.selectOption('file');
+  assert.equal(await remaining(), '2 left');
+  await compare.selectOption('checkpoint');
+  await button('Restore original').click();
+  assert.equal(await remaining(), 'All reviewed');
+  assert.ok(await ui.locator('#save').isDisabled());
+  await button('Undo').click();
+  await button('Keep').click();
+  assert.equal(await remaining(), 'All reviewed');
+  assert.equal(read(path), saved);
+
+  await compare.selectOption('file');
+  assert.equal(await remaining(), '2 left');
+  await save(ui, ui.locator('#save'));
+  assert.equal(read(path), saved.replace('Try changing', 'Change'));
+  await compare.selectOption('checkpoint');
+  assert.equal(await remaining(), 'All reviewed');
+  await button('Undo').click();
+  assert.equal(await remaining(), '1 left');
+  await button('Replace checkpoint').click();
+  assert.equal(await remaining(), 'All reviewed');
+  assert.equal(await compare.locator('option').count(), 2);
+  await compare.selectOption('file');
+  assert.equal(await remaining(), '2 left');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+test(
+  'reload reviews just the external edits and saves with the new version and CRLF',
+  { timeout: 90000 },
+  async (t) => {
+    const { path, original } = fixture(t, 'Rmd');
+    const mine = original.replace('Testing the editor', 'Plotting powers');
+    writeFileSync(path, mine);
+    const { page, errors, requests } = await browserPage(t);
+    const ui = await open(t, page, 'rmd-editor', path);
+    const button = (name) => ui.getByRole('button', { name, exact: true });
+    const remaining = ui.locator('#remaining');
+    await button('Review').click();
+    await button('Set checkpoint').click();
+    await button('Review').click();
+    await button('Preview').click();
+    await ui.locator('#progress').filter({ hasText: 'Up to date' }).waitFor({ timeout: 50000 });
+    await page.evaluate(() => {
+      window.renders = 0;
+      window.addEventListener('message', (event) => {
+        if (event.data?.params?.name === 'preview_rmd') window.renders++;
+      });
+    });
+
+    const latest = (mine.replace('large.', 'larger.') + '\nNew paragraph.\n').replaceAll(
+      '\n',
+      '\r\n'
+    );
+    writeFileSync(path, latest);
+    await button('Reload & review').click();
+    await ui.getByText('Reloaded', { exact: true }).waitFor();
+    assert.equal(await ui.locator('#compare').inputValue(), 'checkpoint');
+    assert.equal(await remaining.innerText(), '2 left');
+    assert.equal(read(path), latest);
+    assert.ok(await ui.locator('#save').isDisabled());
+    assert.match(await ui.locator('#progress').innerText(), /out of date/);
+
+    await button('Keep').first().click();
+    await button('Rewrite').click();
+    await ui.locator('#rewriteText .cm-content').press('ControlOrMeta+a');
+    await page.keyboard.insertText('My rewrite.');
+    await button('Keep rewrite').click();
+    await save(ui, ui.locator('#save'));
+    const expected = latest.replace('New paragraph.', 'My rewrite.');
+    assert.equal(read(path), expected);
+    assert.equal(await page.evaluate(() => window.renders), 0);
+    await ui.locator('#compare').selectOption('file');
+    assert.equal(await remaining.innerText(), '3 left');
+    await button('Refresh').click();
+    await ui.locator('#progress').filter({ hasText: 'Up to date' }).waitFor({ timeout: 50000 });
+    assert.equal(await page.evaluate(() => window.renders), 1);
+    await ui.childFrames()[0].getByText('My rewrite.', { exact: true }).waitFor();
+    writeFileSync(path, expected + 'Another external edit.\r\n');
+    await button('Review').click();
+    await replacePhrase(page, ui, 'My rewrite', 'Further changes');
+    await ui.locator('#save').click();
+    await ui.getByText(/changed on disk/).waitFor();
+    assert.equal(read(path), expected + 'Another external edit.\r\n');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(requests, []);
+  }
+);
+
+test('typing during a real reread keeps the whole draft and the old write condition', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, { visible: false });
+  const original = read(path);
+  await page.getByRole('button', { name: 'Add external edit' }).click();
+  await page.getByText(/Edit 1 on disk/).waitFor();
+  const latest = read(path);
+  assert.ok(latest.startsWith(original) && latest.includes('External edit 1'));
+
+  await holdReply(page, 'resources/read');
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  await button('Reload & review').click();
+  await page.waitForFunction(() => window.deliver);
+  await replacePhrase(page, ui, 'first map', 'draft map');
+  await page.evaluate(() => window.deliver());
+  await ui.getByText(/Draft kept/).waitFor();
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  assert.equal(await ui.locator('#compare').inputValue(), 'disk');
+  await ui.locator('#save').click();
+  assert.equal(await ui.locator('#remaining').innerText(), '2 left');
+  await button('Copy draft').click();
+  const field = ui.getByRole('textbox', { name: 'Draft source' });
+  const selected = await field.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+  assert.equal(selected, original.replace('first map', 'draft map'));
+  await button('Close').click();
+  assert.equal(read(path), latest);
+  await button('Undo').click();
+  await button('Reload & review').click();
+  await ui.getByText('Reloaded', { exact: true }).waitFor();
+  assert.equal(await ui.locator('#compare').inputValue(), 'file');
+  assert.equal(await ui.locator('#compare option').count(), 1);
+  assert.ok(await ui.locator('#save').isDisabled());
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+async function holdReply(page, methodToHold) {
+  // Hold only delivery. The file read, version and conditional writes are real.
+  await page.evaluate((target) => {
+    const relay = window.relay;
+    window.relay = async (method, params) => {
+      const result = await relay(method, params);
+      if (method === target) {
+        window.relay = relay;
+        await new Promise((resolve) => (window.deliver = resolve));
+      }
+      return result;
+    };
+  }, methodToHold);
+}
+
+async function countSavesAndPreviews(page) {
+  await page.evaluate(() => {
+    window.calls = [];
+    window.addEventListener('message', ({ data }) => {
+      if (data?.method === 'openai/resources/write') window.calls.push('save');
+      if (data?.params?.name === 'preview_rmd') window.calls.push('preview');
+    });
+  });
+  return () => page.evaluate(() => window.calls);
+}
+
+test(
+  'Save & Preview reconciles a draft and an external paragraph after review',
+  { timeout: 90000 },
+  async (t) => {
+    const { page, ui, path, requests, errors } = await trial(t, { visible: false });
+    const button = (name) => ui.getByRole('button', { name, exact: true });
+    const compare = ui.locator('#compare');
+    const remaining = () => ui.locator('#remaining').innerText();
+    await replacePhrase(page, ui, 'Testing the editor', 'Plotting powers');
+    await save(ui, ui.locator('#save'));
+    await button('Review').click();
+    await button('Set checkpoint').click();
+    await replacePhrase(page, ui, 'first map', 'first little map');
+    await page.getByText('Add external edit').click();
+    await page.getByText(/Edit 1 on disk/).waitFor();
+    const latest = read(path);
+    const calls = await countSavesAndPreviews(page);
+    await button('Save & Preview').click();
+    await ui.getByText(/changed on disk/).waitFor();
+    assert.equal(read(path), latest);
+    await button('Reload & review').click();
+    await ui.getByText(/Choose which text/).waitFor();
+    assert.equal(await remaining(), '2 left');
+    await ui
+      .locator('.cm-chunkButtons')
+      .filter({ hasText: 'Draft only' })
+      .getByText('Keep my text')
+      .click();
+    await compare.selectOption('file');
+    await button('Review').click();
+    await page.keyboard.press('ControlOrMeta+s');
+    await compare.waitFor();
+    assert.equal(await compare.inputValue(), 'disk');
+    assert.equal(await remaining(), '1 left');
+    await button('Use disk text').click();
+    assert.equal(await remaining(), 'All reviewed');
+    await button('Undo').click();
+    await button('Save & Preview').click();
+    assert.equal(await remaining(), '1 left');
+    assert.deepEqual(await calls(), ['save']);
+    assert.equal(read(path), latest);
+
+    await button('Use disk text').click();
+    await ui.getByText(/Review complete/).waitFor();
+    await save(ui, button('Save & Preview'));
+    const expected = latest.replace('first map', 'first little map');
+    assert.equal(read(path), expected);
+    assert.equal(await compare.inputValue(), 'checkpoint');
+    assert.equal(await remaining(), '2 left');
+    await compare.selectOption('file');
+    assert.equal(await remaining(), '3 left');
+    const preview = ui.childFrames()[0];
+    await preview
+      .getByText(/first little map/)
+      .first()
+      .waitFor({ timeout: 50000 });
+    await preview
+      .getByText(/External edit 1/)
+      .first()
+      .waitFor();
+    assert.deepEqual(await calls(), ['save', 'save', 'preview']);
+    await page.reload();
+    const reopened = page.frameLocator('iframe').first();
+    await reopened.getByText('Ready', { exact: true }).waitFor();
+    const text = await reopened.locator('main .cm-content').innerText();
+    assert.match(text, /first little map/);
+    assert.match(text, /External edit 1/);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(requests, []);
+  }
+);
+
+test('a second disk edit blocks a reviewed save and typing during the retry stays unsaved', async (t) => {
+  const { page, ui, path, errors, requests } = await trial(t, { visible: false });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const saveButton = ui.locator('#save');
+  await replacePhrase(page, ui, 'first map', 'draft map');
+  const first = read(path) + '\nFirst external paragraph.\n';
+  writeFileSync(path, first);
+  await button('Reload & review').click();
+  await button('Keep my text').first().click();
+  await button('Use disk text').click();
+  await ui.getByText(/Review complete/).waitFor();
+
+  const latest = (first + '\nSecond external paragraph.\n').replaceAll('\n', '\r\n');
+  writeFileSync(path, latest);
+  await button('Save & Preview').click();
+  await ui.getByText(/changed on disk/).waitFor();
+  assert.equal(read(path), latest);
+  assert.ok(await ui.locator('#pane').isHidden());
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  await button('Keep my text').first().click();
+  await button('Use disk text').click();
+  await ui.getByText(/Review complete/).waitFor();
+  await button('Review').click();
+  await holdReply(page, 'openai/resources/write');
+  await saveButton.click();
+  await page.waitForFunction(() => window.deliver);
+  await replacePhrase(page, ui, 'draft map', 'later wording');
+  await page.evaluate(() => window.deliver());
+  await ui.getByText('Unsaved', { exact: true }).waitFor();
+  const submitted = latest.replace('first map', 'draft map');
+  assert.equal(read(path), submitted);
+  await save(ui, saveButton);
+  assert.equal(read(path), submitted.replace('draft map', 'later wording'));
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+test('choosing only disk text requires a fresh confirmation and never rewrites the file', async (t) => {
+  const { page, ui, path, errors, requests } = await trial(t, { visible: false });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const calls = await countSavesAndPreviews(page);
+  const first = read(path).replace('first map', 'disk map');
+  await replacePhrase(page, ui, 'first map', 'draft map');
+  writeFileSync(path, first);
+  await button('Reload & review').click();
+  await button('Use disk text').click();
+  const second = first.replace('disk map', 'newer map');
+  writeFileSync(path, second);
+  await ui.locator('#save').click();
+  await ui.getByText(/changed on disk/).waitFor();
+  assert.equal(read(path), second);
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  await button('Use disk text').click();
+  await save(ui, ui.locator('#save'));
+  assert.deepEqual(await calls(), []);
+  assert.ok(await ui.locator('#save').isDisabled());
+  assert.equal(read(path), second);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+// Stand in for a second application that updated its results. Draw fixed
+// test data in a blank canvas. No notebook code is involved.
+async function changeResults(page, path) {
+  const plot = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 180;
+    canvas.height = 90;
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = 'teal';
+    ctx.lineWidth = 3;
+    ctx.moveTo(10, 75);
+    for (const [x, y] of [
+      [40, 40],
+      [75, 60],
+      [120, 24],
+      [170, 8]
+    ])
+      ctx.lineTo(x, y);
+    ctx.stroke();
+    return canvas.toDataURL().split(',')[1];
+  });
+  const raw = read(path);
+  const old = JSON.parse(raw).cells[2].outputs[0].data['image/png'];
+  const updated = raw
+    .replace(old, plot)
+    .replace('import math', 'import math  # revised elsewhere')
+    .replace('"execution_count": 1', '"execution_count": 17')
+    .replace('"kernelspec": {', '"external": { "keep": 1.00 }, "kernelspec": {');
+  writeFileSync(path, updated);
+  return 'data:image/png;base64,' + plot;
+}
+
+async function notebookExternalEdit(page, number) {
+  await page.getByRole('button', { name: 'Add external edit' }).click();
+  await page.getByText('Edit ' + number + ' on disk', { exact: false }).waitFor();
+}
+
+async function checkStoredPlot(ui, url) {
+  const plot = ui.getByRole('img', { name: 'Stored plot from cell 3' });
+  await plot.waitFor();
+  await plot.evaluate((image) => image.decode());
+  assert.equal(await plot.getAttribute('src'), url);
+}
+
+async function checkReopenedNotebook(page, url) {
+  await page.reload();
+  const reopened = page.frameLocator('iframe').first();
+  await reopened.getByText('Ready', { exact: true }).waitFor();
+  await reopened.locator('#preview').click();
+  await reopened
+    .locator('#rendered')
+    .getByText(/turns around/)
+    .waitFor();
+  await reopened
+    .locator('#rendered')
+    .getByText(/External edit 2/)
+    .waitFor();
+  await checkStoredPlot(reopened, url);
+  await reopened.getByLabel('Show code').check();
+  assert.match(await reopened.locator('#cells details pre').textContent(), /revised elsewhere/);
+  await reopened.locator('#review').click();
+  await reopened.locator('#compare').waitFor();
+  assert.equal(await reopened.locator('#compare option').count(), 1);
+}
+
+test('notebook disk review saves only selected Markdown against the latest stored plot', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, {
+    format: 'notebook',
+    visible: false
+  });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  const compare = ui.locator('#compare');
+  await replacePhrase(page, ui, 'The radius grows', 'Radius increases');
+  await save(ui, ui.locator('#save'));
+  await button('Review').click();
+  await button('Set checkpoint').click();
+  await button('Preview').click();
+  await ui.locator('#rendered img').waitFor();
+  await replacePhrase(page, ui, 'winds around', 'turns around');
+  await notebookExternalEdit(page, 1);
+  const url = await changeResults(page, path);
+  const first = read(path);
+  await page.keyboard.press('ControlOrMeta+s');
+  await ui
+    .getByText(/changed on disk/)
+    .first()
+    .waitFor();
+  assert.equal(read(path), first);
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  assert.equal(await compare.inputValue(), 'disk');
+  await checkStoredPlot(ui, url);
+  await ui.getByLabel('Show code').check();
+  assert.match(await ui.locator('#cells details pre').textContent(), /revised elsewhere/);
+  await button('Keep my text').first().click();
+  await compare.selectOption('file');
+  await button('Review').click();
+  await ui.locator('#save').click();
+  assert.equal(await compare.inputValue(), 'disk');
+  assert.equal(read(path), first);
+  await button('Use disk text').click();
+  await ui.getByText(/Review complete/).waitFor();
+  await notebookExternalEdit(page, 2);
+  const latest = read(path);
+  assert.match(latest, /External edit 2/);
+  assert.match(latest, /"external": \{ "keep": 1.00 \}/);
+  assert.equal(JSON.parse(latest).cells[2].execution_count, 17);
+  await ui.locator('#save').click();
+  await ui
+    .getByText(/changed on disk/)
+    .first()
+    .waitFor();
+  assert.equal(read(path), latest);
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  await button('Keep my text').first().click();
+  await button('Use disk text').click();
+  await save(ui, ui.locator('#save'));
+  const expected = latest.replace('winds around', 'turns around');
+  assert.equal(read(path), expected);
+  assert.equal(await compare.inputValue(), 'checkpoint');
+  assert.equal(await ui.locator('#remaining').innerText(), '2 left');
+  await compare.selectOption('file');
+  assert.equal(await ui.locator('#remaining').innerText(), '3 left');
+
+  await checkReopenedNotebook(page, url);
+  assert.equal(read(path), expected);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+test('ambiguous notebook identity and changed permissions leave all edited cells copyable', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, {
+    format: 'notebook',
+    visible: false
+  });
+  const original = read(path);
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  await replacePhrase(page, ui, 'winds around', 'circles');
+  await replacePhrase(page, ui, 'orange dot', 'orange point');
+  const reordered = JSON.parse(original);
+  reordered.cells.reverse();
+  const changes = [
+    [JSON.stringify(reordered), /order/],
+    [original.replace('"intro"', '"spacing"'), /duplicate cell IDs/],
+    [original.replace('"spacing"', '"different-id"'), /Cell identity/],
+    [original.replace('"metadata": {}', '"metadata": {"editable": false}'), /edit permissions/]
+  ];
+  for (const [disk, message] of changes) {
+    writeFileSync(path, disk);
+    await button('Reload & review').click();
+    await ui.locator('#alert').filter({ hasText: message }).waitFor();
+    await ui.locator('#reload:enabled').waitFor();
+    await page.keyboard.press('ControlOrMeta+s');
+    assert.ok(await ui.locator('#save').isDisabled());
+    assert.equal(read(path), disk);
+  }
+  await button('Copy edits').click();
+  const field = ui.getByRole('textbox', { name: 'Cell source' });
+  const sources = JSON.parse(original).cells;
+  for (const [index, word, edit] of [
+    [0, 'winds around', 'circles'],
+    [3, 'orange dot', 'orange point']
+  ]) {
+    await ui.getByLabel('Edited cell').selectOption(String(index));
+    const selection = await field.evaluate((el) =>
+      el.value.slice(el.selectionStart, el.selectionEnd)
+    );
+    assert.equal(selection, sources[index].source.join('').replace(word, edit));
+  }
+  await button('Close').click();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+});
+
+test('notebook reload keeps late typing and confirms all-disk choices before marking saved', async (t) => {
+  const { page, ui, path, requests, errors } = await trial(t, {
+    format: 'notebook',
+    visible: false
+  });
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  await notebookExternalEdit(page, 1);
+  await button('Reload & review').click();
+  await ui.locator('#compare').waitFor();
+  assert.ok(await ui.locator('#save').isDisabled());
+  assert.equal(await ui.locator('#remaining').innerText(), '1 left');
+  await button('Review').click();
+  await notebookExternalEdit(page, 2);
+  await holdReply(page, 'tools/call');
+  await button('Reload & review').click();
+  await page.waitForFunction(() => window.deliver);
+  await replacePhrase(page, ui, 'winds around', 'turns around');
+  await page.evaluate(() => window.deliver());
+  await ui.getByText(/Draft kept/).waitFor();
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  assert.equal(await ui.locator('#remaining').innerText(), '2 left');
+  await button('Use disk text').first().click();
+  await button('Use disk text').click();
+  await ui.getByText(/Review complete/).waitFor();
+  await notebookExternalEdit(page, 3);
+  const latest = read(path);
+  await ui.locator('#save').click();
+  await ui.getByText(/changed on disk/).waitFor();
+  assert.notEqual(await ui.locator('#status').innerText(), 'Saved');
+  await button('Reload & review').click();
+  await ui.getByText(/Choose which text/).waitFor();
+  await button('Use disk text').click();
+  await save(ui, ui.locator('#save'));
+  assert.equal(read(path), latest);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(errors, []);
+});

@@ -44,13 +44,15 @@ export async function accessibility(ui) {
   assert.deepEqual(issues, []);
 }
 
-export async function browserPage(t) {
+export async function browserPage(t, { visible = false } = {}) {
   const browser = await chromium.launch({
+    headless: !visible,
+    chromiumSandbox: visible,
     channel: process.env.CHROMIUM_CHANNEL || 'chrome',
     args: ['--disable-background-networking']
   });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1080, height: 750 } });
+  const page = await browser.newPage({ viewport: visible ? null : { width: 1080, height: 750 } });
   page.setDefaultTimeout(6500);
   const errors = [],
     requests = [];

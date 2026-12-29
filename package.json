@@ -12,6 +12,7 @@
     "check:vendor": "node tools/codemirror/vendor.mjs --check",
     "test:node": "node --test tests/*.test.mjs",
     "test:notebook": "/usr/bin/python3 -I -B -S tests/test_notebook.py",
+    "try:editor": "node tests/browser/try-editor.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run check:vendor && npm run test:node && npm run test:notebook && npm run test:browser",
     "metrics": "node tools/check-ui.mjs --metrics"
