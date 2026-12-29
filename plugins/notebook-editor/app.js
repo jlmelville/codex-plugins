@@ -84,7 +84,7 @@
             activeCell = cell;
           }
         }),
-        editHistory(),
+        notebook.cellHistory(cell),
         keymap.of([...historyKeymap, ...standardKeymap]),
         EditorView.updateListener.of((change) => {
           if (change.docChanged) preview.changed(cell);

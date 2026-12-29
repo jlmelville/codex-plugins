@@ -7,8 +7,9 @@ function mountNotebook(reveal, call) {
     panel = $('#structural'),
     structure = $('#structure');
   const comparison = $('#compare');
-  const expanded = new Set(),
-    undoOrder = [];
+  const expanded = new Set();
+  let undoOrder = [],
+    lastEdited;
   let started = false,
     updating = false;
 
@@ -72,27 +73,55 @@ function mountNotebook(reveal, call) {
   }
 
   function count() {
-    const n = changes().length;
-    $('#remaining').textContent = n ? n + ' left' : 'No pending edits';
-    $('#previous').disabled = $('#next').disabled = !n;
+    const list = changes();
+    const locked = list.filter(({ cell }) => cell.view.state.readOnly).length;
+    const pending = list.length - locked;
+    const labels = [];
+    if (pending) labels.push(pending + ' left');
+    if (locked) labels.push(locked + ' read-only ' + (locked === 1 ? 'difference' : 'differences'));
+    $('#remaining').textContent = labels.join(' · ') || 'No pending edits';
+    $('#previous').disabled = $('#next').disabled = !list.length;
     $('#undo').disabled = !undoOrder.length;
     $('#undo').title = undoOrder.length
       ? 'Undo in cell ' + (undoOrder.at(-1).index + 1)
       : 'Nothing to undo';
   }
 
-  function trackUndo(cell, change) {
-    const depth = cm.commands.undoDepth(change.state);
-    const prior = cm.commands.undoDepth(change.startState);
-    if (depth > prior) undoOrder.push(cell);
-    else if (depth < prior) {
+  function cellHistory(cell) {
+    // Rapid A → B → A typing must leave three separate groups for toolbar Undo.
+    return editHistory({ joinToEvent: (_, adjacent) => adjacent && lastEdited === cell });
+  }
+
+  function trackUndo(cell, tr) {
+    const depth = cm.commands.undoDepth(tr.state);
+    const prior = cm.commands.undoDepth(tr.startState);
+    if (depth === prior) return false;
+    if (tr.isUserEvent('undo')) {
       const index = undoOrder.lastIndexOf(cell);
       if (index >= 0) undoOrder.splice(index, 1);
+      lastEdited = null;
+    } else {
+      // A new group (including Redo) can evict several of this cell's
+      // oldest groups at once. Use the retained depth, not a fixed limit.
+      if (depth < prior) {
+        let evicted = prior + 1 - depth;
+        undoOrder = undoOrder.filter((entry) => entry !== cell || evicted-- <= 0);
+      }
+      undoOrder.push(cell);
+      lastEdited = cell;
     }
-    return depth !== prior;
+    return true;
   }
+  function trackHistory(cell, change) {
+    let historyChanged = false;
+    for (const tr of change.transactions) {
+      if (trackUndo(cell, tr)) historyChanged = true;
+    }
+    return historyChanged;
+  }
+
   function onEdit(cell, change) {
-    const historyChanged = trackUndo(cell, change);
+    const historyChanged = trackHistory(cell, change);
     if (bar.hidden || updating) return;
     if (change.transactions.length || change.viewportChanged) labelChanges(cell.view);
     if (change.docChanged || historyChanged) {
@@ -365,5 +394,5 @@ function mountNotebook(reveal, call) {
       if (cell) reveal(cell, last ? cell.view.state.doc.length : 0);
     }
   }
-  return { onEdit, expose, prepare, showDisk, leaveDisk };
+  return { cellHistory, onEdit, expose, prepare, showDisk, leaveDisk };
 }
