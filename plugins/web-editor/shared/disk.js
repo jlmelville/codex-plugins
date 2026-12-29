@@ -46,7 +46,7 @@ function selectedFile(request, uri, { uniformLines = false } = {}) {
   return { read, write };
 }
 
-// HTML refuses a rewrite that would silently change unrelated source lines.
+// Refuse a rewrite that would silently change unrelated source lines.
 class MixedEndings extends Error {}
 function mixedEndings(text) {
   const remaining = text.replaceAll('\r\n', '');
@@ -137,14 +137,12 @@ class FileSession {
   }
 
   updateCheckpoint(dirty, locked) {
-    const unchanged = !dirty && this.checkpoint?.eq(this.editor.state.doc);
-    this.mark.disabled = locked || dirty || unchanged;
+    // Keep can change the comparison even if the draft returns to the saved text.
+    this.mark.disabled = locked || dirty;
     this.mark.title =
       dirty || this.transferring
         ? 'Save your edits before setting a checkpoint.'
-        : unchanged
-          ? 'This version is already the checkpoint.'
-          : 'Use the saved text as a comparison until you refresh or close this tab.';
+        : 'Use the saved text as a comparison until you refresh or close this tab.';
   }
 
   onEdit(change) {

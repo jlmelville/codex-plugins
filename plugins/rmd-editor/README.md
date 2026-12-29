@@ -215,6 +215,11 @@ Look for a reply containing `"result":{}`. Node may also print a warning
 about child processes. On WSL2, `node -p 'process.platform + " " + process.version'`
 should report Linux and Node 24.
 
+**Mixed or unsupported line endings.** The editor opens these files read-only.
+If **Reload & review** finds mixed line endings, it keeps your draft. Choose
+**Copy draft** and press **⌘C** or **Ctrl+C** to preserve any edits. Save the
+file with uniform LF or CRLF line endings in another editor and reopen it.
+
 **Editing works but WSL2 preview fails.** Check that your Linux user can
 create the network namespace required for preview.
 

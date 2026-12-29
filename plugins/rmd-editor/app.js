@@ -11,7 +11,7 @@
         setStatus('Select an .Rmd file.', true);
         return false;
       }
-      loadFile(selected.name, selectedFile(request, selected.resourceUri));
+      loadFile(selected.name, selectedFile(request, selected.resourceUri, { uniformLines: true }));
       return true;
     },
     (message) => setStatus(message, true)
@@ -38,7 +38,7 @@
     setStatus('Reading…');
     try {
       const saved = await file.read();
-      const writable = !!saved.etag;
+      const writable = !!saved.etag && !saved.mixed;
       editor = new EditorView({
         parent: document.querySelector('#source'),
         doc: saved.text,
@@ -67,6 +67,7 @@
       );
       outline = mountOutline(editor, rmdSyntax.outlineEntries);
       findButton.disabled = preview.disabled = false;
+      if (saved.mixed) return setStatus('Read only · mixed or unsupported line endings', true);
       if (!writable) return setStatus('Read only · Codex did not grant a versioned write.', true);
       setStatus('Ready');
       editor.focus();
@@ -336,7 +337,7 @@
   let previewJump;
 
   function selectionInBlock(page, event) {
-    const node = event.target.closest('p,h1,h2,h3,h4,summary');
+    const node = event.target.closest(previewBlocks);
     const selection = page.getSelection();
     if (!node || selection?.isCollapsed || !selection?.rangeCount) return;
     const selected = selection.getRangeAt(0);
