@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { open } from './desktop.mjs';
-import { browserPage, fixture } from './fixtures.mjs';
+import { browserPage, fixture, read } from './fixtures.mjs';
+import { trial } from './try-editor.mjs';
 
 test('Preview and Refresh refuse unseen changes and retain the last good render', async (t) => {
   const { path } = fixture(t, 'Rmd');
@@ -44,5 +45,20 @@ test('a second writer after Save cannot change the source rendered by Preview', 
   await ui.locator('#preview').click();
   await ui.getByText(/changed on disk/).waitFor();
   assert.ok(await ui.locator('#pane iframe').isHidden());
+  assert.deepEqual(errors, []);
+});
+
+test('bare carriage returns keep the exact saved preview without a spurious draft', async (t) => {
+  const { page, path, errors } = await trial(t, { visible: false });
+  const original = 'One.\r\rTwo.\r';
+  writeFileSync(path, original);
+  await page.reload();
+  const ui = page.frameLocator('iframe').first();
+  const button = ui.locator('#preview');
+  await ui.locator('#source .cm-content').waitFor();
+  assert.equal((await button.innerText()).trim(), 'Preview');
+  await button.click();
+  await ui.locator('#progress').filter({ hasText: 'Up to date' }).waitFor({ timeout: 50000 });
+  assert.equal(read(path), original);
   assert.deepEqual(errors, []);
 });

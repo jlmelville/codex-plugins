@@ -16,7 +16,7 @@ function selectedFile(request, uri, { uniformLines = false } = {}) {
       mixed,
       // Preview compares the exact saved source, including mixed line endings.
       raw: entry.text,
-      text: entry.text.replaceAll('\r\n', '\n'),
+      text: entry.text.replace(/\r\n?/g, '\n'),
       newline: entry.text.includes('\r\n') ? '\r\n' : '\n',
       etag: meta?.writable === true ? token(meta.etag) : null
     };
