@@ -15,6 +15,7 @@
     "try:editor": "node tests/browser/try-editor.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run check:vendor && npm run test:node && npm run test:notebook && npm run test:browser",
+    "sync:shared": "node tools/check-ui.mjs --sync",
     "metrics": "node tools/check-ui.mjs --metrics"
   },
   "devDependencies": {

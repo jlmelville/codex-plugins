@@ -173,16 +173,16 @@ rendering, package libraries and [troubleshooting](plugins/rmd-editor/README.md#
 A pin applies to every plugin from this marketplace in the current Codex
 profile. Set it separately on each machine. Branches and tags can move,
 so use the full 40-character ID (SHA) of a commit you've reviewed.
-The example SHA below [introduced R Markdown Editor 0.3.2](https://github.com/jlmelville/codex-plugins/commit/d2948d0677b3deb22abd7c8bd3d0219a1053ae78)
-and predates Notebook Editor and Web Page Editor. Substitute a reviewed
-commit that includes your editor and use its install command above.
+The [example commit](https://github.com/jlmelville/codex-plugins/commit/0552bf0aeb688060faac81995aeb686cb2291043)
+includes R Markdown Editor 0.5.0, Notebook Editor 0.2.0 and Web Page Editor
+0.2.0. Substitute the revision you reviewed.
 
 **New installation.** Add the marketplace with `--ref`, install the editor
 and restart the desktop app. Then [try the example](#try-it).
 
 ```sh
 codex plugin marketplace add https://github.com/jlmelville/codex-plugins.git \
-  --ref d2948d0677b3deb22abd7c8bd3d0219a1053ae78
+  --ref 0552bf0aeb688060faac81995aeb686cb2291043
 codex plugin add rmd-editor@james-plugins
 ```
 
@@ -192,7 +192,7 @@ codex plugin add rmd-editor@james-plugins
 or replace this line.
 
 ```toml
-ref = "d2948d0677b3deb22abd7c8bd3d0219a1053ae78"
+ref = "0552bf0aeb688060faac81995aeb686cb2291043"
 ```
 
 Save the file and restart the desktop app. In Codex 0.180.0, setting
@@ -253,6 +253,7 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `npm run format` | Format the web, Python, R and shell sources in place |
 | `npm run format:check` | Check formatting without rewriting files |
 | `npm run lint` | ESLint, editor script dependencies, HTML validation, Stylelint, Ruff and ShellCheck |
+| `npm run sync:shared` | Overwrite the eight shared copies in Notebook and Web Page Editor from R Markdown Editor, then check the UI |
 | `npm run metrics` | Inspect dependencies and the most complex functions in each browser UI |
 | `npm run check:vendor` | Rebuild all bundles and license notices in memory and compare them byte for byte |
 | `npm run test:node` | R Markdown launcher, protocol, review, Find, highlighting and reinstall checks |
