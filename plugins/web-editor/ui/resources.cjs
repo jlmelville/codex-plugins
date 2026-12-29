@@ -3,66 +3,88 @@ const { maxItems, maxURL } = require('protocol');
 // Complex expressions and imports are unsupported. The frame's policy is
 // the network boundary, independent of whether a URL can be rewritten.
 const cssUrl = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^'"()\s]+))\s*\)/gi;
+const nonlocal = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const key = (url, sheet) => JSON.stringify([sheet, url]);
+
+// Cache one complete batch per pass. A warm cache must not change who gets
+// the first 128 slots or how much of the byte budget remains for each file.
+function batchLoader(host) {
+  let cache;
+  return async (refs) => {
+    const batch = new Map();
+    for (const { url, sheet } of refs) {
+      if (!url || url.length > maxURL || nonlocal.test(url)) continue;
+      batch.set(key(url, sheet), { url, sheet });
+      if (batch.size === maxItems) break;
+    }
+    const signature = JSON.stringify([...batch.keys()]);
+    if (signature !== cache?.signature) {
+      const items = batch.size ? (await host.assets([...batch.values()])).items : [];
+      cache = { signature, items: new Map([...batch.keys()].map((id, i) => [id, items[i]])) };
+    }
+    return cache.items;
+  };
+}
+
+function asset(items, url, sheet, type, missing) {
+  const id = key(url, sheet);
+  const item = items.get(id);
+  if (type.test(item?.mime)) return item.value;
+  let reason = item?.reason ?? 'Missing or unsupported file';
+  if (nonlocal.test(url)) reason = 'Non-local URL';
+  else if (url.length > maxURL) reason = 'URL too long';
+  else if (!items.has(id)) reason = maxItems + '-reference limit';
+  else if (item?.mime) reason = 'Unexpected file type';
+  const label = url.length > maxURL ? url.slice(0, 100) + '…' : url;
+  missing.add(reason + ' · ' + label + (sheet ? ' (from ' + sheet + ')' : ''));
+}
+
+function dependencies(sheets, files, missing) {
+  const refs = [];
+  for (const sheet of sheets) {
+    if (sheet.url) sheet.css = asset(files, sheet.url, undefined, /^text\/css$/, missing);
+    if (!sheet.css) continue;
+    for (const [, a, b, c] of sheet.css.matchAll(cssUrl)) {
+      const url = a || b || c;
+      if (!/^(?:data:|#)/i.test(url)) refs.push({ url, sheet: sheet.url });
+    }
+  }
+  return refs;
+}
+
 function resources(host) {
-  const cache = new Map();
-  const key = (url, sheet) => JSON.stringify([sheet, url]);
-  async function load(refs) {
-    const needed = new Map();
-    for (const ref of refs) {
-      const id = key(ref.url, ref.sheet);
-      if (ref.url.length <= maxURL && !cache.has(id)) needed.set(id, ref);
-    }
-    if (!needed.size) return;
-    const batch = [...needed.values()].slice(0, maxItems);
-    const { items } = await host.assets(batch);
-    batch.forEach(({ url, sheet }, i) => cache.set(key(url, sheet), items[i]));
-  }
-  function dependencies(sheets) {
-    const refs = [];
-    for (const sheet of sheets) {
-      if (sheet.url) {
-        const item = cache.get(key(sheet.url));
-        if (item?.mime !== 'text/css') {
-          continue;
-        }
-        sheet.css = item.value;
-      }
-      for (const [, a, b, c] of sheet.css.matchAll(cssUrl)) {
-        const url = a || b || c;
-        if (!/^(?:data:|#)/i.test(url)) refs.push({ url, sheet: sheet.url });
-      }
-    }
-    return refs;
-  }
+  const loadPage = batchLoader(host);
+  const loadCss = batchLoader(host);
   async function hydrate({ doc, images, sheets }) {
-    let missing = 0;
-    await load([...images, ...sheets].filter((x) => x.url).map(({ url }) => ({ url })));
+    const missing = new Set();
+    const files = await loadPage([...sheets, ...images]);
     for (const image of images) {
-      const item = cache.get(key(image.url));
-      if (item?.mime.startsWith('image/')) image.node.setAttribute(image.attr, item.value);
-      else missing++;
+      const data = asset(files, image.url, undefined, /^image\//, missing);
+      if (data) image.node.setAttribute(image.attr, data);
     }
-    const refs = dependencies(sheets);
-    missing += sheets.filter((s) => s.css === undefined).length;
-    await load(refs);
+    for (const node of doc.querySelectorAll('[style]')) {
+      sheets.push({ node, css: node.getAttribute('style') });
+    }
+    const embedded = await loadCss(dependencies(sheets, files, missing));
     for (const sheet of sheets) {
       if (!sheet.css) continue;
-      const style = doc.createElement('style');
-      if (sheet.media) style.media = sheet.media;
-      style.textContent = sheet.css.replace(cssUrl, (whole, a, b, c) => {
+      const css = sheet.css.replace(cssUrl, (whole, a, b, c) => {
         const url = a || b || c;
         if (/^(?:data:|#)/i.test(url)) return whole;
-        const item = cache.get(key(url, sheet.url));
-        if (!item || item.mime === 'text/css') {
-          missing++;
-          return 'none';
-        }
-        return 'url("' + item.value + '")';
+        const data = asset(embedded, url, sheet.url, /^(?:image|font)\//, missing);
+        return data ? 'url("' + data + '")' : 'none';
       });
-      doc.head.append(style);
+      if (sheet.node) {
+        sheet.node.setAttribute('style', css);
+      } else {
+        const style = doc.createElement('style');
+        if (sheet.media) style.media = sheet.media;
+        style.textContent = css;
+        doc.head.append(style);
+      }
     }
     return missing;
   }
-  return { hydrate, clear: () => cache.clear() };
+  return { hydrate };
 }
 module.exports = { resources };

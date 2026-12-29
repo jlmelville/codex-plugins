@@ -13,8 +13,12 @@ const svg = words(
 const attrs = words(
   'class id lang dir hidden title role alt width height type value name min max required selected checked open disabled readonly placeholder for scope colspan rowspan start datetime reversed style'
 );
-const drawing = words(
-  'viewBox preserveAspectRatio x y x1 x2 y1 y2 cx cy r rx ry d points transform fill stroke stroke-width stroke-linecap stroke-linejoin text-anchor opacity font-size'
+const drawing = new Map(
+  [
+    ...words(
+      'viewBox preserveAspectRatio x y x1 x2 y1 y2 cx cy r rx ry d points transform fill stroke stroke-width stroke-linecap stroke-linejoin text-anchor opacity font-size'
+    )
+  ].map((name) => [name.toLowerCase(), name])
 );
 const decoder = document.createElement('textarea');
 function decode(raw) {
@@ -29,7 +33,7 @@ function attributes(tag, source) {
     if (!key) continue;
     const token = attr.getChild('AttributeValue') || attr.getChild('UnquotedAttributeValue');
     const text = token ? source.slice(token.from, token.to) : '';
-    record[source.slice(key.from, key.to)] = decode(
+    record[source.slice(key.from, key.to).toLowerCase()] ??= decode(
       token?.name === 'AttributeValue' ? text.slice(1, -1) : text
     );
   }
@@ -37,20 +41,20 @@ function attributes(tag, source) {
 }
 function copyAttributes(target, record) {
   for (const [key, value] of Object.entries(record)) {
-    if (
-      attrs.has(key) ||
-      key.startsWith('aria-') ||
-      key.startsWith('data-') ||
-      (target.namespaceURI === svgNS && drawing.has(key))
-    ) {
-      if (/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(key)) target.setAttribute(key, value);
+    // HTML folds attribute names. Restore the SVG spelling of viewBox etc.
+    const svgName = target.namespaceURI === svgNS ? drawing.get(key) : undefined;
+    if (svgName || attrs.has(key) || key.startsWith('aria-') || key.startsWith('data-')) {
+      if (/^[a-z][a-z0-9_.-]*$/.test(key)) target.setAttribute(svgName ?? key, value);
     }
   }
 }
 function element(doc, tag, props, parent) {
-  if (tag === 'html') return doc.documentElement;
   if (tag === 'head') return doc.head;
-  if (tag === 'body') return doc.body;
+  if (tag === 'html' || tag === 'body') {
+    copyAttributes(tag === 'html' ? doc.documentElement : doc.body, props);
+    // Body tags are optional. Keep visible children in the subtree we display.
+    return doc.body;
+  }
   const vector = tag === 'svg' || parent.namespaceURI === svgNS;
   if (!(vector ? svg : html).has(tag)) return null;
   const node = vector ? doc.createElementNS(svgNS, tag) : doc.createElement(tag);
@@ -85,8 +89,11 @@ function project(state) {
       if (text) sheets.push({ css: source.slice(text.from, text.to), media: props.media });
       return true;
     }
-    if (tag === 'link' && props.rel === 'stylesheet' && props.href) {
-      sheets.push({ url: props.href, media: props.media });
+    if (tag === 'link' && props.href && !('disabled' in props)) {
+      const rel = words((props.rel ?? '').toLowerCase());
+      if (rel.has('stylesheet') && !rel.has('alternate')) {
+        sheets.push({ url: props.href, media: props.media });
+      }
       return true;
     }
     return false;
@@ -100,7 +107,6 @@ function project(state) {
     if (collectStyle(tag, node, props)) return;
     const target = element(doc, tag, props, parent);
     if (!target) return;
-    if (tag === 'html' || tag === 'body') copyAttributes(target, props);
     if (tag === 'img' || tag === 'image') {
       const attr = tag === 'img' ? 'src' : 'href';
       if (props[attr]) images.push({ node: target, attr, url: props[attr] });

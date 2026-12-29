@@ -43,11 +43,13 @@ function localFile(root, base, url) {
   return file;
 }
 
+const overBudget = { reason: '4 MiB batch limit' };
 function readAsset(file, budget) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = fstatSync(fd);
-    if (!info.isFile() || info.nlink !== 1 || info.size > budget) return;
+    if (!info.isFile() || info.nlink !== 1) return;
+    if (info.size > budget) return overBudget;
     const bytes = readFileSync(fd);
     const mime = formats.get(extname(file).toLowerCase());
     const value =
@@ -73,9 +75,9 @@ export function assets(page, refs) {
       const file = localFile(root, css ? dirname(css) : base, url);
       if (!file) return null;
       const asset = readAsset(file, budget);
-      if (!asset) return null;
+      if (!asset?.mime) return asset ?? null;
       const size = Buffer.byteLength(JSON.stringify(asset));
-      if (size > budget) return null;
+      if (size > budget) return overBudget;
       budget -= size;
       return asset;
     } catch {
