@@ -41,9 +41,12 @@ for (const [name, ext, header, location] of [
       )
     );
     await copy.press('Escape');
-    await field.focus();
+    // Use the panel shortcut to restore the editor's selection and focus.
+    await page.keyboard.press('F8');
+    await ui.locator('#locations').waitFor({ state: 'hidden' });
     await page.keyboard.insertText('Draft π\n');
-    await field.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('F8');
     await button.click();
     assert.equal(
       await copy.inputValue(),
