@@ -23,7 +23,8 @@ the panes. Scroll the source or move the caret to follow along. You can also
 scroll the preview on its own. Edits appear after a short pause, even before
 you save. Inline and display math use native MathML. Click a stored PNG plot
 to enlarge it, scroll through tall figures and press Escape to close.
-Expand **Text output** to read consecutive messages from the same cell.
+Expand **Text output** to read consecutive messages and stored error
+summaries from the same cell.
 Plots and results reflect the last notebook run. HTML outputs,
 interactive widgets, SVG and linked images are omitted. Links are inert.
 
@@ -103,9 +104,13 @@ The interface gets cell IDs, sources, types, positions, editability and a
 file revision. Opening Preview requests the stored PNGs and plain text.
 Large results travel in parts so even a single PNG can exceed the
 desktop's 16 MiB reply limit. The helper checks the same file revision
-for every part. Subsequent edits send just changed Markdown
-cells for rendering. On save the interface submits only
-the edited Markdown sources and the last revision. The local helper
+for every part. Markdown is rendered in separate batches. If a batch
+expands beyond the reply limit, the editor retries with fewer cells. A
+single oversized cell pauses preview without blocking edits or saves.
+Subsequent edits send just changed Markdown cells for rendering.
+
+On save the interface submits only the edited Markdown sources and the
+last revision. The local helper
 rejects stale revisions, non-Markdown cells, locked cells, duplicate
 indices and paths supplied in arguments. It preserves the original file
 bytes outside the changed source values. It does not reserialize the
