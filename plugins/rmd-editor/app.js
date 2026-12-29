@@ -75,6 +75,11 @@
     }
   }
 
+  document.querySelector('#reference').onclick = () => {
+    const name = document.querySelector('#filename').textContent;
+    showPassage(editor.state, rmdSyntax.outlineEntries(editor.state), name, session.dirty);
+  };
+
   async function baseline() {
     const result = await request('tools/call', { name: 'review_rmd', arguments: {} });
     if (!result.isError) return result._meta;

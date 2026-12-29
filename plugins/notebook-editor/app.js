@@ -44,7 +44,7 @@
   function addMarkdown(data) {
     const number = data.index + 1,
       row = document.createElement('article');
-    const cell = { row, index: data.index, saved: data.text.replace(/\r\n?/g, '\n') };
+    const cell = { row, index: data.index, id: data.id, saved: data.text.replace(/\r\n?/g, '\n') };
     cell.opened = cell.saved;
     const tag = document.createElement('span'),
       host = document.createElement('div');
@@ -126,6 +126,21 @@
     for (const row of document.querySelectorAll('#cells details'))
       row.hidden = !event.target.checked;
     if (first) main.scrollTop += first.row.getBoundingClientRect().top - top;
+  };
+
+  $('#reference').onclick = () => {
+    const cell =
+      activeCell && !activeCell.row.hidden
+        ? activeCell
+        : (firstVisibleCell() ?? cells.values().next().value);
+    if (cell)
+      showPassage(
+        cell.view.state,
+        cellLocations(cell),
+        $('#name').textContent,
+        dirty.has(cell.index),
+        cell
+      );
   };
 
   async function load(file) {

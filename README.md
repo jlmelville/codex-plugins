@@ -21,6 +21,13 @@ The outline includes folded sections. Jumping opens the passage without
 saving the draft or running code. Press **Escape** in the search field
 to close the panel. Loading replacement text from disk clears the jump history.
 
+To point someone to a passage, select the source, open **Outline** and choose
+**Copy reference**. Use your usual Copy shortcut in the dialog. It selects
+the filename, line range, nearby heading or R chunk and the exact passage.
+With no selection you get the current line. Notebook references use line
+numbers within the Markdown cell and include its number and ID when available.
+Unsaved drafts are labeled. Nothing is saved or sent.
+
 ## Web Page Editor
 
 [**Web Page Editor**](plugins/web-editor/) puts HTML source beside a live,

@@ -1,3 +1,37 @@
+// Read the source at click time. Folded lines and pending outline updates
+// must not change what is quoted. A trailing newline belongs to the last
+// selected line, even when the cursor is at the start of the next one.
+function showPassage({ doc, selection }, entries, name, draft, cell) {
+  const { from, to, empty } = selection.main;
+  const first = doc.lineAt(from);
+  const last = doc.lineAt(empty ? from : to - 1);
+  const range =
+    first.number === last.number ? 'L' + first.number : 'L' + first.number + '–' + last.number;
+  const parts = [name];
+  if (cell) {
+    parts.push('Cell ' + (cell.index + 1));
+    if (cell.id) parts.push('id=' + cell.id);
+  }
+  parts.push(range);
+  const place = entries.findLast(
+    (item) =>
+      !item.searchOnly &&
+      item.kind !== '¶' &&
+      item.start <= from &&
+      (item.end === undefined || item.end >= from)
+  );
+  if (place) parts.push(place.kind === 'R' ? 'R chunk ' + place.title : place.title);
+  if (draft) parts.push('Unsaved draft');
+  const dialog = document.querySelector('#passage');
+  const field = dialog.querySelector('textarea');
+  field.value = parts.join(' · ') + '\n\n' + (empty ? first.text : doc.sliceString(from, to));
+  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.onclose = () => (field.value = '');
+  dialog.showModal();
+  field.focus();
+  field.select();
+}
+
 function headingLocation(source, node) {
   const heading = /^(ATX|Setext)Heading(\d)$/.exec(node.name);
   if (!heading) return null;
