@@ -235,3 +235,45 @@ test('restoration preserves whitespace, inline punctuation, Unicode and final ne
   const v = session('a', 'b', true);
   assert.equal(review.resolve(v.state, v.chunks[0], 'restore'), null);
 });
+
+test('undo and redo target the comparison that accepted a deletion or rewrite', () => {
+  const git = 'Intro.\n\nEnd.';
+  const saved = 'Intro.\n\nMy paragraph.\n\nEnd.';
+  for (const action of ['keep', 'rewrite']) {
+    const v = session(git, saved);
+    const switchTo = (key, doc) => {
+      v.apply(review.compare(key, doc));
+      v.toggle(true);
+    };
+    switchTo('checkpoint', v.state.doc);
+    v.apply({ changes: { from: 0, to: saved.length, insert: git } });
+    const passage = review.passage(v.state, v.chunks[0]);
+    const replacement = review.rewriteText(passage.before, '').wrap('My rewrite.');
+    v.apply(review.resolve(v.state, v.chunks[0], action, replacement));
+    const revised = action === 'keep' ? git : saved.replace('My paragraph.', 'My rewrite.');
+    assert.equal(v.text, revised);
+    assert.equal(v.chunks.length, 0);
+
+    switchTo('file');
+    assert.equal(v.text, revised);
+    assert.equal(v.baseline, git);
+    assert.ok(cm.commands.undo(v));
+    assert.equal(v.text, git);
+    assert.equal(v.baseline, git);
+    assert.equal(v.chunks.length, 0);
+    switchTo('checkpoint');
+    assert.equal(v.baseline, saved);
+    assert.equal(v.chunks.length, 1);
+    assert.ok(cm.commands.redo(v));
+    assert.equal(v.text, revised);
+    assert.equal(v.chunks.length, 0);
+
+    // A replacement can exactly match the previous resolved comparison.
+    // Undo may change the draft but must never resurrect that comparison.
+    switchTo('checkpoint', v.state.doc);
+    assert.ok(cm.commands.undo(v));
+    assert.equal(v.text, git);
+    assert.equal(v.baseline, revised);
+    assert.equal(v.chunks.length, action === 'keep' ? 0 : 1);
+  }
+});

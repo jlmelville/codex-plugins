@@ -1,33 +1,73 @@
-// Keep the review baseline separate from the document and from the last save.
-// Keep moves only the baseline. Restore changes only the draft. Rewrite does both.
+// Each comparison has its own working copy of the original. Keep updates that
+// copy, Restore changes the draft and Rewrite does both. The draft has one
+// undo history even when the comparison changes or Review is hidden.
 const review = (() => {
-  const { StateField, ChangeSet, Compartment, Text } = cm.state;
+  const { StateField, StateEffect, EditorState, ChangeSet, Compartment, Text } = cm.state;
   const { updateOriginalDoc, getChunks, unifiedMergeView } = cm.merge;
   const { invertedEffects, isolateHistory } = cm.commands;
   const mode = new Compartment();
+  const select = StateEffect.define();
+  const revise = StateEffect.define();
+
+  // An old undo entry can belong to a checkpoint that has since been replaced.
+  // Match its exact version, even when two originals have identical text.
+  function revision(tr) {
+    const edit = tr.effects.find((e) => e.is(revise))?.value;
+    return edit && tr.startState.field(comparisons)[edit.key] === edit.before ? edit : null;
+  }
+
+  const comparisons = StateField.define({
+    create: () => ({}),
+    update(value, tr) {
+      const choice = tr.effects.find((e) => e.is(select))?.value;
+      if (choice) {
+        const { key, doc } = choice;
+        return { ...value, active: key, [key]: doc ? { doc } : value[key] };
+      }
+      const edit = revision(tr);
+      return edit ? { ...value, [edit.key]: edit.after } : value;
+    }
+  });
+
   const baseline = StateField.define({
     create: () => null,
-    update: (doc, tr) => tr.effects.find((e) => e.is(updateOriginalDoc))?.value.doc ?? doc
+    update(_, tr) {
+      const refs = tr.state.field(comparisons);
+      return refs[refs.active]?.doc ?? null;
+    }
   });
   const extensions = [
     mode.of([]),
+    comparisons,
     baseline,
-    // Keep and Rewrite must undo even when the review decorations are hidden.
+    // Only the active comparison feeds CodeMirror's unified diff. Undoing
+    // a decision in the other comparison still updates its stored version.
+    EditorState.transactionExtender.of((tr) => {
+      const edit = revision(tr);
+      if (!edit || tr.startState.field(comparisons).active !== edit.key) return null;
+      return { effects: updateOriginalDoc.of({ doc: edit.after.doc, changes: edit.changes }) };
+    }),
     invertedEffects.of((tr) => {
-      const effect = tr.effects.find((e) => e.is(updateOriginalDoc));
-      const doc = tr.startState.field(baseline);
-      return effect && doc
-        ? [updateOriginalDoc.of({ doc, changes: effect.value.changes.invert(doc) })]
-        : [];
+      const edit = revision(tr);
+      if (!edit) return [];
+      const { key, before, after, changes } = edit;
+      return [
+        revise.of({ key, before: after, after: before, changes: changes.invert(before.doc) })
+      ];
     })
   ];
 
-  function startReview(original) {
-    const doc = Text.of(original.split(/\r?\n/));
+  // Remove the merge view before rebuilding it against a different original.
+  // Its incremental chunk positions only apply to the previous original.
+  function compare(key, doc) {
     return {
-      effects: updateOriginalDoc.of({ doc, changes: ChangeSet.empty(doc.length) }),
-      annotations: cm.state.Transaction.addToHistory.of(false)
+      effects: [mode.reconfigure([]), select.of({ key, doc })],
+      annotations: [cm.state.Transaction.addToHistory.of(false), isolateHistory.of('full')]
     };
+  }
+
+  function startReview(original) {
+    return compare('file', Text.of(original.split(/\r?\n/)));
   }
 
   // A character diff can match "The" in a deleted line against "There"
@@ -87,6 +127,12 @@ const review = (() => {
     return { effects: mode.reconfigure(extension) };
   }
 
+  // The merge view (and its chunks) may be hidden or showing another
+  // comparison. Match the draft against the decisions in the named one.
+  function matches(state, key) {
+    return state.field(comparisons)[key]?.doc.eq(state.doc) ?? false;
+  }
+
   function chunks(state) {
     return getChunks(state)?.chunks ?? [];
   }
@@ -136,7 +182,10 @@ const review = (() => {
     if (action !== 'restore') {
       const insert = action === 'keep' ? after : rewrite;
       const changes = ChangeSet.of({ from: a, to: endA, insert }, doc.length);
-      result.effects = updateOriginalDoc.of({ doc: changes.apply(doc), changes });
+      const refs = state.field(comparisons);
+      const key = refs.active;
+      const next = { doc: changes.apply(doc) };
+      result.effects = revise.of({ key, before: refs[key], after: next, changes });
     }
     if (action !== 'keep') {
       const insert = action === 'restore' ? before : rewrite;
@@ -148,7 +197,9 @@ const review = (() => {
   return {
     extensions,
     start: startReview,
+    compare,
     toggle,
+    matches,
     chunks,
     passage,
     rewriteText,
