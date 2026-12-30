@@ -38,7 +38,8 @@ export default [
         selectedFile: 'readonly',
         FileSession: 'readonly',
         setStatus: 'readonly',
-        labelChanges: 'readonly'
+        reviewPanel: 'readonly',
+        rewriteSlot: 'readonly'
       }
     },
     rules: { 'no-unused-vars': ['error', { varsIgnorePattern: '^cm$' }] }

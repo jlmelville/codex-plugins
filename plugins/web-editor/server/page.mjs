@@ -27,6 +27,9 @@ export function page() {
   ]
     .join('\n')
     .replace('/* shared review */', () => read('shared/review.js'))
+    .replace('/* shared replace */', () => read('shared/replace.js'))
+    .replace('/* shared changes */', () => read('shared/changes.js'))
+    .replace('/* shared passages */', () => read('shared/passages.js'))
     .replace('/* shared find */', () => read('shared/find.js'))
     .replace('/* shared disk */', () => read('shared/disk.js'))
     .replace('/* shared locations */', () => read('shared/locations.js'))

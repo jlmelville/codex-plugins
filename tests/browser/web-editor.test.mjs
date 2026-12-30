@@ -126,6 +126,25 @@ async function externalParagraph(page, number) {
   await page.getByText('Edit ' + number + ' on disk', { exact: false }).waitFor();
 }
 
+async function checkFilteredConflict(ui, saved, path, first) {
+  const button = (name) => ui.getByRole('button', { name, exact: true });
+  await button('Change list').click();
+  await button('Draft only 1').click();
+  const rows = ui.locator('#changeRows button');
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.innerText(), /blue/);
+  await button('Copy draft').click();
+  const draft = ui.getByRole('textbox', { name: 'Draft source' });
+  assert.equal(await draft.inputValue(), saved.replace('circle growing', 'blue circle growing'));
+  await button('Close').click();
+  await button('Keep my text').first().click();
+  assert.equal(await rows.count(), 0);
+  assert.equal(await ui.locator('#remaining').innerText(), '1 left');
+  await ui.locator('#save').click();
+  assert.equal(read(path), first);
+  assert.match(await rows.innerText(), /Disk only/);
+}
+
 test('HTML checkpoints and disk review preserve both edits and the rest of the page', async (t) => {
   const { page, ui, path, requests, errors } = await trial(t, { visible: false, format: 'html' });
   const button = (name) => ui.getByRole('button', { name, exact: true });
@@ -158,11 +177,7 @@ test('HTML checkpoints and disk review preserve both edits and the rest of the p
   await button('Reload & review').click();
   await ui.getByText(/Choose which text/).waitFor();
   assert.equal(await remaining(), '2 left');
-  await button('Copy draft').click();
-  const draft = ui.getByRole('textbox', { name: 'Draft source' });
-  assert.equal(await draft.inputValue(), saved.replace('circle growing', 'blue circle growing'));
-  await button('Close').click();
-  await button('Keep my text').first().click();
+  await checkFilteredConflict(ui, saved, path, first);
   await compare.selectOption('file');
   await ui.locator('#save').click();
   assert.equal(await compare.inputValue(), 'disk');

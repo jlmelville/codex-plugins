@@ -1,3 +1,42 @@
+// Cell histories stay independent for normal edits. Carry the same batch
+// identity through CodeMirror's undo/redo stack in each affected cell.
+const replacementHistory = cm.commands.invertedEffects.of((tr) =>
+  tr.effects.filter((effect) => effect.is(replacementGroup))
+);
+
+function groupOf(tr) {
+  return tr?.effects.find((e) => e.is(replacementGroup))?.value;
+}
+
+function dispatchCellEdits(transactions, view) {
+  const tr = transactions[0];
+  const notice = $('#historyNote');
+  if (tr?.docChanged) notice.hidden = true;
+  const batch = groupOf(tr);
+  if (!batch || (!tr.isUserEvent('undo') && !tr.isUserEvent('redo'))) {
+    view.update(transactions);
+    return;
+  }
+  const command = tr.isUserEvent('undo') ? cm.commands.undo : cm.commands.redo;
+  // Prepare every sibling before changing anything. The same depth or
+  // identical text would not prove it was the same edit after a history fork.
+  const prepared = new Map();
+  for (const cell of batch) {
+    if (cell.view === view) continue;
+    command({ state: cell.view.state, dispatch: (other) => prepared.set(cell.view, other) });
+    if (groupOf(prepared.get(cell.view)) !== batch) {
+      notice.textContent =
+        'Cannot undo or redo the whole replacement. Check newer edits in cell ' +
+        (cell.index + 1) +
+        '.';
+      notice.hidden = false;
+      return;
+    }
+  }
+  for (const [other, transaction] of prepared) other.update([transaction]);
+  view.update(transactions);
+}
+
 // eslint-disable-next-line max-lines-per-function -- Per-tab scope for the nested handlers.
 function mountNotebook(reveal, call) {
   const button = $('#review'),
@@ -12,29 +51,12 @@ function mountNotebook(reveal, call) {
   let started = false,
     updating = false;
 
-  function changes() {
-    return Array.from(cells.values()).flatMap((cell) =>
-      review.chunks(cell.view.state).map((chunk) => ({ cell, chunk }))
-    );
-  }
-
-  function jump(direction) {
-    const list = changes();
-    if (!list.length) return;
-    const index = activeCell?.index ?? -1,
-      pos = activeCell?.view.state.selection.main.head ?? -1;
-    const target =
-      direction < 0
-        ? (list.findLast(
-            (t) => t.cell.index < index || (t.cell.index === index && t.chunk.fromB < pos)
-          ) ?? list.at(-1))
-        : direction > 0
-          ? (list.find(
-              (t) => t.cell.index > index || (t.cell.index === index && t.chunk.fromB > pos)
-            ) ?? list[0])
-          : list[0];
-    reveal(target.cell, target.chunk.fromB);
-  }
+  const list = reviewPanel.mount(
+    () => Array.from(cells.values()),
+    () => activeCell,
+    reveal
+  );
+  const { jump } = list;
 
   function fold() {
     const enabled = !bar.hidden && compact.checked;
@@ -71,19 +93,21 @@ function mountNotebook(reveal, call) {
     fold();
   }
 
-  function count() {
-    const list = changes();
-    const locked = list.filter(({ cell }) => cell.view.state.readOnly).length;
-    const pending = list.length - locked;
+  function count(reset = false) {
+    const entries = list.refresh(reset);
+    const locked = entries.filter(({ source }) => source.view.state.readOnly).length;
+    const pending = entries.length - locked;
     const labels = [];
     if (pending) labels.push(pending + ' left');
     if (locked) labels.push(locked + ' read-only ' + (locked === 1 ? 'difference' : 'differences'));
     $('#remaining').textContent = labels.join(' · ') || 'No pending edits';
-    $('#previous').disabled = $('#next').disabled = !list.length;
     $('#undo').disabled = !undoOrder.length;
-    $('#undo').title = undoOrder.length
-      ? 'Undo in cell ' + (undoOrder.at(-1).index + 1)
-      : 'Nothing to undo';
+    const latest = undoOrder.at(-1);
+    $('#undo').title = latest?.batch
+      ? 'Undo replacement across ' + latest.batch.length + ' cells'
+      : latest
+        ? 'Undo in cell ' + (latest.cell.index + 1)
+        : 'Nothing to undo';
   }
 
   function cellHistory(cell) {
@@ -96,7 +120,7 @@ function mountNotebook(reveal, call) {
     const prior = cm.commands.undoDepth(tr.startState);
     if (depth === prior) return false;
     if (tr.isUserEvent('undo')) {
-      const index = undoOrder.lastIndexOf(cell);
+      const index = undoOrder.findLastIndex((entry) => entry.cell === cell);
       if (index >= 0) undoOrder.splice(index, 1);
       lastEdited = null;
     } else {
@@ -104,9 +128,9 @@ function mountNotebook(reveal, call) {
       // oldest groups at once. Use the retained depth, not a fixed limit.
       if (depth < prior) {
         let evicted = prior + 1 - depth;
-        undoOrder = undoOrder.filter((entry) => entry !== cell || evicted-- <= 0);
+        undoOrder = undoOrder.filter((entry) => entry.cell !== cell || evicted-- <= 0);
       }
-      undoOrder.push(cell);
+      undoOrder.push({ cell, batch: groupOf(tr) });
       lastEdited = cell;
     }
     return true;
@@ -122,14 +146,22 @@ function mountNotebook(reveal, call) {
   function onEdit(cell, change) {
     const historyChanged = trackHistory(cell, change);
     if (bar.hidden || updating) return;
+    if (change.selectionSet || change.focusChanged) list.locate();
     if (change.transactions.length || change.viewportChanged) labelChanges(cell.view);
     if (change.docChanged || historyChanged) {
       count();
-      if (compact.checked && !review.chunks(change.state).length && !expanded.has(cell)) {
-        // Keep a cell visible when the writer types it back to its original text.
-        if (change.view.hasFocus) expanded.add(cell);
-        else fold();
-      }
+      if (compact.checked) updateFold(cell, change);
+    }
+  }
+
+  function updateFold(cell, change) {
+    // A batch or its redo can edit a folded cell without focusing it.
+    if (review.chunks(change.state).length) {
+      if (cell.row.hidden) fold();
+    } else if (!expanded.has(cell)) {
+      // Keep a cell visible when the writer types it back to its original text.
+      if (change.view.hasFocus) expanded.add(cell);
+      else fold();
     }
   }
 
@@ -141,42 +173,20 @@ function mountNotebook(reveal, call) {
     if (compact.checked && !review.chunks(cell.view.state).length) {
       expanded.delete(cell);
       fold();
-      if (cell.row.hidden && changes().length) return jump(1);
+      if (cell.row.hidden && jump(1)) return;
     }
     if (!cell.row.hidden) cell.view.focus();
     else $('#undo').focus();
   }
 
-  // CodeMirror creates the two control slots for each chunk. Resolve the
-  // position on click because edits above a widget can move it.
   function controls(cell, type) {
-    const editor = cell.view;
-    const group = document.createElement('span');
-    if (type === 'accept') group.append(document.createElement('small'));
-    for (const action of type === 'accept' ? ['keep', 'rewrite'] : ['restore']) {
-      const control = document.createElement('button');
-      control.type = 'button';
-      control.dataset.action = action;
-      control.textContent = { keep: 'Keep', rewrite: 'Rewrite', restore: 'Restore original' }[
-        action
-      ];
-      control.onclick = () => {
-        const pos = editor.posAtDOM(control);
-        const chunk = review.chunks(editor.state).find((c) => c.fromB === pos);
-        if (!chunk) return;
-        if (action === 'rewrite') {
-          review.openRewrite(
-            editor.state,
-            chunk,
-            rmdSyntax.fragment,
-            (text) => decide(cell, chunk, action, text),
-            ' · Cell ' + (cell.index + 1)
-          );
-        } else decide(cell, chunk, action);
-      };
-      group.append(control);
-    }
-    return group;
+    return passageControls(
+      cell.view,
+      type,
+      rmdSyntax.fragment,
+      (...args) => decide(cell, ...args),
+      cell.index + 1
+    );
   }
 
   // Whole cells can be inspected here. Writing is confined to the existing
@@ -234,7 +244,7 @@ function mountNotebook(reveal, call) {
     started = true;
   }
 
-  function show(enabled) {
+  function show(enabled, reset = true) {
     updating = true;
     bar.hidden = !enabled;
     button.setAttribute('aria-pressed', String(enabled));
@@ -252,7 +262,8 @@ function mountNotebook(reveal, call) {
     }
     updating = false;
     fold();
-    count();
+    if (enabled) count(reset);
+    else list.close();
     if (enabled && compact.checked) jump(0);
   }
 
@@ -314,21 +325,16 @@ function mountNotebook(reveal, call) {
     }
     show(bar.hidden);
   };
-  compact.onchange = () => show(true);
-  $('#previous').onclick = () => jump(-1);
-  $('#next').onclick = () => jump(1);
+  compact.onchange = () => show(true, false);
   $('#undo').onclick = () => {
-    const cell = undoOrder.at(-1);
+    const cell = undoOrder.at(-1)?.cell;
     if (cell && cm.commands.undo(cell.view)) reveal(cell, cell.view.state.selection.main.head);
   };
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.isComposing || $('dialog[open]')) return;
-      if (event.key === 'F7' && !bar.hidden) {
-        event.preventDefault();
-        jump(event.shiftKey ? -1 : 1);
-      } else handleCellJump(event);
+      if (event.isComposing || document.querySelector('dialog[open]')) return;
+      handleCellJump(event);
     },
     true
   );

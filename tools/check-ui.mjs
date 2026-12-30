@@ -12,13 +12,20 @@ import { rules } from '../eslint.config.js';
 const read = (file) => readFileSync(file, 'utf8');
 const { plugins } = JSON.parse(read('.agents/plugins/marketplace.json'));
 for (const [target, name] of [
+  ['notebook-editor', 'changes.js'],
+  ['notebook-editor', 'find.js'],
+  ['notebook-editor', 'passages.js'],
   ['notebook-editor', 'host.js'],
+  ['notebook-editor', 'replace.js'],
   ['notebook-editor', 'locations.js'],
   ['notebook-editor', 'review.js'],
   ['web-editor/shared', 'disk.js'],
+  ['web-editor/shared', 'changes.js'],
   ['web-editor/shared', 'find.js'],
+  ['web-editor/shared', 'passages.js'],
   ['web-editor/shared', 'locations.js'],
   ['web-editor/shared', 'outline.js'],
+  ['web-editor/shared', 'replace.js'],
   ['web-editor/shared', 'review.js']
 ]) {
   const source = 'plugins/rmd-editor/' + name;

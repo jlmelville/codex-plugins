@@ -17,7 +17,11 @@
   }
 
   const preview = mountPreview(reveal, call);
-  const finder = mountFinder(reveal);
+  const search = finder.mount(
+    () => Array.from(cells.values()),
+    () => activeCell,
+    reveal
+  );
   const notebook = mountNotebook(reveal, call);
   const outline = mountOutline(reveal);
   async function call(name, args) {
@@ -63,6 +67,7 @@
     }
     cell.view = new EditorView({
       parent: host,
+      dispatchTransactions: dispatchCellEdits,
       doc: cell.saved,
       extensions: [
         cm.state.EditorState.readOnly.of(readOnly),
@@ -78,7 +83,9 @@
         rmdSyntax.source,
         placeholder('Write Markdown…'),
         review.extensions,
+        rewriteSlot.of([]),
         finder.extension,
+        replacementHistory,
         EditorView.domEventHandlers({
           focus() {
             activeCell = cell;
@@ -92,7 +99,7 @@
           if (cell.view) {
             documentFile.onEdit(cell, change);
             notebook.onEdit(cell, change);
-            finder.onEdit(cell, change);
+            search.onEdit(change);
             outline.onEdit(cell, change);
           }
         })

@@ -52,7 +52,7 @@
         >
           Outline
         </button>
-        <button type="button" id="find" aria-expanded="false" disabled>
+        <button type="button" id="find" aria-controls="findBar" aria-expanded="false" disabled>
           <svg
             aria-hidden="true"
             width="15"
@@ -112,75 +112,110 @@
       </label>
       <button type="button" id="checkpoint" disabled>Set checkpoint</button>
       <label><input type="checkbox" id="compact" checked />Changes only</label>
+      <button type="button" id="showChanges" aria-expanded="false" aria-controls="changeList">
+        Change list
+      </button>
       <span id="remaining" role="status"></span>
       <button type="button" id="previous" title="Previous change (Shift+F7)">Previous</button>
       <button type="button" id="next" title="Next change (F7)">Next</button>
       <button type="button" id="undo" title="Undo last edit or decision">Undo</button>
     </div>
-    <template id="findTemplate">
-      <div id="findBar" role="search" aria-label="Find in source">
+    <div id="findBar" hidden role="search" aria-label="Find in source">
+      <input
+        type="text"
+        aria-label="Find in source"
+        placeholder="Find in source"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+      />
+      <div class="findOptions">
+        <label><input type="checkbox" id="matchCase" /> Match case</label>
+        <label><input type="checkbox" id="wholeWord" /> Whole words</label>
+        <label title="Select text before opening Find"
+          ><input type="checkbox" id="inSelection" /> In selection</label
+        >
+      </div>
+      <div class="actions">
+        <button id="showReplace" type="button" aria-controls="replaceBar" aria-expanded="false">
+          Replace…
+        </button>
+        <output aria-live="polite"></output>
+        <button
+          type="button"
+          data-prev
+          aria-label="Previous match"
+          title="Previous match (Shift+Enter)"
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m3 10 5-5 5 5" />
+          </svg>
+        </button>
+        <button type="button" data-next aria-label="Next match" title="Next match (Enter)">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m3 6 5 5 5-5" />
+          </svg>
+        </button>
+        <button type="button" data-close aria-label="Close Find" title="Close Find (Esc)">
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          >
+            <path d="m4 4 8 8M4 12l8-8" />
+          </svg>
+        </button>
+      </div>
+      <div id="replaceBar" hidden>
         <input
           type="text"
-          main-field="true"
-          aria-label="Find in source"
-          placeholder="Find in source"
+          aria-label="Replace with"
+          placeholder="Replace with"
           autocomplete="off"
           autocorrect="off"
           autocapitalize="off"
           spellcheck="false"
         />
-        <div class="actions">
-          <output aria-live="polite"></output>
-          <button
-            type="button"
-            data-prev
-            aria-label="Previous match"
-            title="Previous match (Shift+Enter)"
-          >
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            >
-              <path d="m3 10 5-5 5 5" />
-            </svg>
-          </button>
-          <button type="button" data-next aria-label="Next match" title="Next match (Enter)">
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            >
-              <path d="m3 6 5 5 5-5" />
-            </svg>
-          </button>
-          <button type="button" data-close aria-label="Close Find" title="Close Find (Esc)">
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            >
-              <path d="m4 4 8 8M4 12l8-8" />
-            </svg>
-          </button>
-        </div>
+        <button type="button" id="replaceOne">Replace</button>
+        <button type="button" id="replaceAll" aria-haspopup="dialog">Review all…</button>
       </div>
-    </template>
+    </div>
+    <dialog id="replacePreview" aria-labelledby="replaceTitle">
+      <strong id="replaceTitle">Review replacements</strong>
+      <p>Uncheck matches to skip them. One Undo reverses the whole edit.</p>
+      <div role="group" id="proposals" aria-label="Proposed replacements"></div>
+      <div class="actions">
+        <output aria-live="polite"></output>
+        <button type="button" data-earlier>Previous page</button>
+        <button type="button" data-later>Next page</button>
+        <button type="button" data-cancel>Cancel</button>
+        <button type="button" data-apply>Apply</button>
+      </div>
+    </dialog>
     <dialog id="passage" aria-labelledby="passageTitle">
       <strong id="passageTitle">Copy passage reference</strong>
       <p id="passageHint">Use your keyboard’s Copy shortcut, then paste where you need it.</p>
@@ -204,6 +239,15 @@
       </div>
     </dialog>
     <main>
+      <aside id="changeList" aria-label="Review changes" hidden>
+        <div class="filters" role="group" aria-label="Filter changes">
+          <button type="button" data-kind="all">All</button>
+          <button type="button" data-kind="added">Added</button>
+          <button type="button" data-kind="changed">Changed</button>
+          <button type="button" data-kind="deleted">Deleted</button>
+        </div>
+        <div id="changeRows"></div>
+      </aside>
       <aside id="locations" aria-label="Document outline" hidden>
         <div class="outline-search">
           <input
@@ -257,6 +301,9 @@
       /* disk.js */
       /* syntax.js */
       /* review.js */
+      /* passages.js */
+      /* changes.js */
+      /* replace.js */
       /* find.js */
       /* mapping.js */
       /* locations.js */

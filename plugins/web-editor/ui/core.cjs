@@ -7,12 +7,10 @@ const cm = {
   merge: require('@codemirror/merge')
 };
 const findButton = document.querySelector('#find');
-// CodeMirror uses a nonstandard marker to focus custom search panels.
-document
-  .querySelector('#findTemplate')
-  .content.querySelector('input')
-  .setAttribute('main-field', 'true');
+/* shared replace */
 /* shared review */
+/* shared passages */
+/* shared changes */
 /* shared find */
 /* shared disk */
 /* shared locations */
@@ -24,7 +22,8 @@ module.exports = {
   selectedFile,
   FileSession,
   setStatus,
-  labelChanges,
+  reviewPanel,
+  rewriteSlot,
   mountOutline,
   showPassage
 };

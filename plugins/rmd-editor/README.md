@@ -58,7 +58,7 @@ heading-like comments in code. Jumping never saves or runs R.
 ## Find in the source
 
 Click **Find** and type a word or phrase. A short selection fills in the
-field when you open it. Search ignores case and treats punctuation and
+field when you open it. Search ignores case by default and treats punctuation and
 backslashes literally, so you can search for TeX commands as written.
 Use the arrows or **Enter** and **Shift+Enter** to move between matches.
 Search wraps at either end. **Escape** closes Find and returns you to
@@ -69,6 +69,9 @@ checked, visiting a match opens its fold, just like clicking that fold.
 Visited folds stay open for editing. Clear and recheck **Changes only**
 to fold them again. Find skips deleted text shown for review and searches
 only the current source. It never saves or runs R.
+
+Use [Replace…](../../README.md#find-and-replace) to edit one match or
+review a batch. R chunks and TeX commands are part of the source.
 
 ## Review changes
 
@@ -81,13 +84,15 @@ editor labels the comparison and uses the text from when the tab opened.
 **Changes only** folds long stretches of unchanged text. Click a fold to
 expand it or clear the checkbox to read the whole article. Use **Next**
 and **Previous** (F7 and Shift+F7) to move between changes. Nearby edits
-can form a single group. You can edit the source directly at any time.
+can form a single group. Open the [Change list](../../README.md#review-a-round-of-edits)
+to filter groups and jump to a passage.
 
 - **Keep** accepts the draft as it stands, including a deletion.
-- **Rewrite** shows the original text above the proposed wording. For a
-  deletion it opens the removed text so you can put back your own version.
-  **Keep rewrite** or **⌘/Ctrl+Enter** applies your edit and marks that
-  change reviewed. **Cancel** leaves the draft and review unchanged.
+- **Rewrite** opens inline. For a change it shows the original wording above
+  the draft. For a deletion it opens the removed text so you can put back
+  your own version. **Keep rewrite**
+  (**⌘/Ctrl+Enter**) applies your edit and marks that change reviewed.
+  **Cancel** (**Escape**) restores your source selection.
 - **Restore original** puts back the earlier wording. For an addition
   this button reads **Remove addition**.
 
@@ -273,8 +278,10 @@ dependencies, and Pandoc. These installations can change independently.
   and preserves line endings when saving. R Markdown and Web Page Editor
   share its checkpoint, reload and conflict controls. R Markdown pauses
   live rendering on a conflict until you request a preview again.
-- `review.js` manages the comparison and undo history.
-- `find.js` provides the CodeMirror search panel and reveals folded matches.
+- `review.js` manages the comparison and undo history. `changes.js` lists
+  and filters the differences. `passages.js` handles inline rewrites.
+- `find.js` searches the draft and reveals folded matches. `replace.js`
+  previews changes and applies the selected edits to the draft.
 - `syntax.js` highlights the source and the editable passage in Rewrite.
 - `editor.html` lists the styles and scripts included in the desktop resource.
   `editor.css` styles the interface. `host.js` manages the connection to Codex.

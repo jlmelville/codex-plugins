@@ -165,12 +165,8 @@ section {
 .tok-comment {
   color: light-dark(#69727b, #aab6c1);
 }
-#source .cm-panels-top {
-  background: Canvas;
-  color: CanvasText;
-  border-color: var(--line);
-}
 #findBar {
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -180,7 +176,7 @@ section {
     13px/1.45 system-ui,
     sans-serif;
 }
-#findBar input {
+#findBar input[type='text'] {
   flex: 1 1 8em;
   min-width: 5em;
   border: 1px solid var(--line);
@@ -195,6 +191,8 @@ section {
   outline-offset: -1px;
 }
 #findBar .actions {
+  margin-left: auto;
+  flex-wrap: wrap;
   gap: 4px;
 }
 #findBar output {
@@ -208,6 +206,92 @@ section {
   padding: 6px;
   border-color: transparent;
 }
+#findBar .findOptions,
+#replaceBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+#findBar label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+  color: CanvasText;
+  font: inherit;
+}
+#findBar label:has(:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+#replaceBar {
+  flex-basis: 100%;
+}
+#findBar #showReplace,
+#replaceBar button {
+  border-color: var(--line);
+  font-weight: 500;
+  padding: 5px 8px;
+}
+#showReplace[aria-expanded='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, Canvas);
+}
+#proposals {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0;
+  margin: 12px 0;
+  max-height: 45vh;
+  overflow: auto;
+}
+#replacePreview label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  padding: 8px;
+  cursor: pointer;
+  color: CanvasText;
+  white-space: normal;
+}
+#replacePreview label + label {
+  border-top: 1px solid var(--line);
+}
+#replacePreview input {
+  grid-row: span 2;
+}
+#replacePreview code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+#replacePreview label:has(input:not(:checked)) code {
+  opacity: 0.6;
+}
+#replacePreview del {
+  background: light-dark(#ffded9, #562d30);
+}
+#replacePreview ins {
+  background: light-dark(#d2f0e4, #174d43);
+}
+#replacePreview .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#replacePreview output {
+  margin-right: auto;
+  font-size: 13px;
+}
+#replacePreview [data-apply] {
+  background: var(--accent);
+  color: Canvas;
+}
+
 #findBar button:hover:enabled {
   border-color: var(--line);
 }
@@ -381,9 +465,6 @@ dialog::backdrop {
   max-height: 20vh;
   font-size: 13px;
 }
-#rewrite small {
-  margin-right: auto;
-}
 #rewriteText .cm-content {
   padding: 10px 6px;
 }
@@ -393,6 +474,94 @@ dialog::backdrop {
 dialog .actions {
   justify-content: flex-end;
 }
+#changeList .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+#changeList button {
+  font: inherit;
+  color: CanvasText;
+  padding: 4px 7px;
+  font-variant-numeric: tabular-nums;
+}
+#changeList button[aria-pressed='true'],
+#reviewBar #showChanges[aria-expanded='true'] {
+  background: var(--accent);
+  color: Canvas;
+}
+#changeRows {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  font-size: 13px;
+}
+#changeRows button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  padding: 8px;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+#changeRows button:hover {
+  background: color-mix(in srgb, var(--accent) 6%, Canvas);
+}
+#changeRows button[aria-current] {
+  background: color-mix(in srgb, var(--accent) 12%, Canvas);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#changeRows small {
+  display: block;
+  font-size: 12px;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+#changeRows span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#rewrite[open] {
+  position: static;
+  margin: 5px auto;
+  width: 100%;
+  max-height: none;
+  max-width: none;
+  border-radius: 6px;
+  border-color: var(--accent);
+  padding: 10px;
+  background: Canvas;
+  color: CanvasText;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+  white-space: normal;
+}
+#rewrite #rewriteText {
+  margin: 6px 0;
+  height: clamp(5rem, 17vh, 12rem);
+}
+#rewrite .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#rewrite small {
+  margin-right: auto;
+  color: var(--muted, var(--gray));
+}
+#rewrite button {
+  font-size: 13px;
+  padding: 4px 8px;
+}
+body:has(#rewrite[open]) .cm-chunkButtons {
+  display: none;
+}
+
 #applyRewrite {
   background: var(--accent);
   color: Canvas;
@@ -514,7 +683,7 @@ iframe {
 #back {
   padding-inline: 8px;
 }
-#locations {
+:is(#locations, #changeList) {
   flex: 0 0 clamp(260px, 24vw, 330px);
   min-width: 0;
   min-height: 0;
@@ -585,26 +754,26 @@ iframe {
 }
 
 @media (min-width: 621px) and (max-width: 960px) {
-  main:has(#locations:not([hidden])):has(#pane:not([hidden])) {
+  main:has(:is(#locations, #changeList):not([hidden])):has(#pane:not([hidden])) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: fit-content(var(--outline-max-height)) minmax(0, 1fr);
   }
-  main:has(#pane:not([hidden])) #locations {
+  main:has(#pane:not([hidden])) :is(#locations, #changeList) {
     grid-column: 1/-1;
     border-right: none;
     border-bottom: 1px solid var(--line);
   }
 }
 @media (max-width: 620px) {
-  main:has(#locations:not([hidden])) {
+  main:has(:is(#locations, #changeList):not([hidden])) {
     flex-direction: column;
   }
-  main:has(#locations:not([hidden])) #pane {
+  main:has(:is(#locations, #changeList):not([hidden])) #pane {
     border-left: none;
     border-top: 1px solid var(--line);
   }
-  #locations {
+  :is(#locations, #changeList) {
     flex: 0 1 auto;
     max-height: var(--outline-max-height);
     border-right: none;

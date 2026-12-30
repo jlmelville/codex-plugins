@@ -87,7 +87,10 @@ const review = (() => {
   // Extend character-level corrections to readable words, retaining exact
   // source offsets. Never normalise whitespace in Markdown, math or R chunks.
   function wordDiff(a, b) {
-    const ranges = cm.merge.diff(a, b, { scanLimit: 1000, timeout: 80 });
+    // CodeMirror also uses this limit to bound the span between distant
+    // edits. At 1000 a long article could become one Restore decision.
+    // Allow scattered edits across roughly 256k characters, still bounded.
+    const ranges = cm.merge.diff(a, b, { scanLimit: 8192, timeout: 80 });
     const word = (c) => c && /[\p{L}\p{M}\p{N}_]/u.test(c);
     let start = 0;
     return ranges.map((range, i) => {
@@ -174,74 +177,6 @@ const review = (() => {
     };
   }
 
-  // Each editor supplies its own syntax highlighting and review decision.
-  // Keep the original passage inert, even when reviewing HTML source.
-  function openRewrite(state, chunk, fragment, keep, suffix = '') {
-    const dialog = document.querySelector('#rewrite');
-    const original = document.querySelector('#rewriteOriginal');
-    const apply = document.querySelector('#applyRewrite');
-    const cancel = document.querySelector('#cancelRewrite');
-    const { a, b, before, after } = passage(state, chunk);
-    const title = !after
-      ? document.querySelector('#compare').value === 'disk'
-        ? 'Rewrite disk text'
-        : 'Rewrite deleted text'
-      : before
-        ? 'Rewrite change'
-        : 'Rewrite addition';
-    document.querySelector('#rewriteTitle').textContent = title + suffix;
-    original.hidden = !before || !after;
-    original.textContent = original.hidden ? '' : 'Original\n' + before;
-
-    const { text, offset, wrap } = rewriteText(before, after);
-    const doc = after ? state.doc : state.field(baseline);
-    const from = (after ? b : a) + offset;
-    const box = new cm.view.EditorView({
-      parent: document.querySelector('#rewriteText'),
-      doc: text,
-      extensions: [
-        cm.view.EditorView.contentAttributes.of({
-          'aria-label': title,
-          tabindex: '0',
-          spellcheck: 'false',
-          autocorrect: 'off',
-          autocapitalize: 'off',
-          autocomplete: 'off'
-        }),
-        cm.view.EditorView.lineWrapping,
-        cm.commands.history(),
-        cm.view.keymap.of([...cm.commands.historyKeymap, ...cm.commands.standardKeymap]),
-        fragment(doc, from, from + text.length),
-        cm.view.EditorView.updateListener.of((change) => {
-          if (change.docChanged) apply.disabled = !change.state.doc.toString().trim();
-        })
-      ]
-    });
-    apply.disabled = !text.trim();
-    apply.onclick = () => {
-      const value = box.state.doc.toString();
-      dialog.close();
-      keep(wrap(value));
-    };
-    cancel.onclick = () => dialog.close();
-    function shortcut(event) {
-      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
-        event.preventDefault();
-        event.stopPropagation();
-        apply.click();
-      }
-    }
-    dialog.addEventListener('keydown', shortcut, true);
-    dialog.onclose = () => {
-      dialog.removeEventListener('keydown', shortcut, true);
-      apply.onclick = cancel.onclick = dialog.onclose = null;
-      original.textContent = '';
-      box.destroy();
-    };
-    dialog.showModal();
-    box.focus();
-  }
-
   function resolve(state, chunk, action, rewrite) {
     if (state.readOnly || !chunks(state).includes(chunk)) return null;
     const { a, endA, b, endB, before, after } = passage(state, chunk);
@@ -271,7 +206,6 @@ const review = (() => {
     chunks,
     passage,
     rewriteText,
-    openRewrite,
     resolve,
     baseline
   };
@@ -295,12 +229,17 @@ function labelChanges(editor) {
   }
 }
 
+function passageKind(before, after) {
+  return !after ? 'deleted' : !before ? 'added' : 'changed';
+}
+
 function passageLabels(before, after) {
+  const kind = passageKind(before, after);
   if (document.querySelector('#compare').value === 'disk') {
-    const kind = !after ? 'Disk only' : !before ? 'Draft only' : 'Disk → draft';
-    return [kind, 'Keep my text', 'Use disk text'];
+    const label = { added: 'Draft only', deleted: 'Disk only', changed: 'Disk → draft' }[kind];
+    return [label, 'Keep my text', 'Use disk text'];
   }
-  if (!after) return ['Deletion', 'Keep deletion', 'Restore original'];
-  if (!before) return ['Addition', 'Keep', 'Remove addition'];
+  if (kind === 'deleted') return ['Deletion', 'Keep deletion', 'Restore original'];
+  if (kind === 'added') return ['Addition', 'Keep', 'Remove addition'];
   return ['Change', 'Keep', 'Restore original'];
 }

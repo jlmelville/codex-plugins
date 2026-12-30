@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const read = (file) => readFileSync('plugins/rmd-editor/' + file, 'utf8');
-const { cm, review, finder, findMatches } = runInNewContext(
+const { cm, review, finder, findMatches, matchIndex, revealMatch } = runInNewContext(
   [
     read('vendor/codemirror.js'),
     read('review.js'),
+    read('replace.js'),
     read('find.js'),
-    '({ cm, review, finder, findMatches })'
+    '({ cm, review, finder, findMatches, matchIndex, revealMatch })'
   ].join('\n')
 );
 
@@ -88,10 +89,8 @@ function foldedBlocks(state) {
   return blocks;
 }
 
-function find(v, search) {
-  const query = new cm.search.SearchQuery({ search, literal: true });
-  v.apply({ effects: cm.search.setSearchQuery.of(query) });
-  return findMatches(v.state);
+function find(view, search) {
+  return findMatches([{ view, index: 0 }], { search });
 }
 
 test('Find navigates through real review folds, leaving unrelated folds and review decisions alone', () => {
@@ -101,17 +100,21 @@ test('Find navigates through real review folds, leaving unrelated folds and revi
   const v = session(original, draft, true);
   v.lineBlockAt = (pos) => foldedBlocks(v.state).find((b) => b.from <= pos && pos <= b.to) ?? {};
   const matches = find(v, 'needle');
+  const jump = (direction) => {
+    const hit = matches[matchIndex(matches, matches[0].source, direction)];
+    revealMatch(hit.source, hit.from, hit.to);
+  };
   assert.equal(foldedBlocks(v.state).length, 2);
-  assert.equal(matches.count(v.state.selection.main), '2 matches');
-  matches.jump(v, 0);
+  assert.equal(matches.length, 2);
+  jump(0);
   assert.equal(v.state.selection.main.from, draft.indexOf('Needle'));
-  assert.equal(matches.count(v.state.selection.main), '1 of 2');
+  assert.equal(v.state.selection.main.to, draft.indexOf('Needle') + 6);
   assert.equal(foldedBlocks(v.state).length, 1);
-  matches.jump(v, -1);
+  jump(-1);
   assert.equal(v.state.selection.main.from, draft.lastIndexOf('needle'));
-  assert.equal(matches.count(v.state.selection.main), '2 of 2');
+  assert.equal(v.state.selection.main.to, draft.lastIndexOf('needle') + 6);
   assert.equal(foldedBlocks(v.state).length, 0);
-  matches.jump(v, 1);
+  jump(1);
   assert.equal(v.state.selection.main.from, draft.indexOf('Needle'));
   assert.equal(v.chunks.length, 1);
   assert.equal(v.baseline, original);
@@ -122,10 +125,13 @@ test('Find navigates through real review folds, leaving unrelated folds and revi
 test('Find includes unsaved source and literal TeX, excluding deleted review text', () => {
   const v = session('Obsolete.\n', 'Now $\\theta_t$.\n');
   v.apply({ changes: { from: 0, insert: 'Unsaved. ' } });
-  assert.equal(find(v, 'obsolete').count(v.state.selection.main), 'No matches');
-  assert.equal(find(v, 'unsaved').count(v.state.selection.main), '1 match');
-  assert.equal(find(v, '\\theta_t').count(v.state.selection.main), '1 match');
-  assert.ok(find(v, '').empty);
+  assert.equal(find(v, 'obsolete').length, 0);
+  assert.equal(find(v, 'unsaved').length, 1);
+  assert.equal(find(v, '\\theta_t').length, 1);
+  assert.equal(find(v, '').length, 0);
+  const math = session('', '2² ℝ R π');
+  assert.equal(find(math, '2').length, 1);
+  assert.equal(find(math, 'R').length, 1);
 });
 
 test('a deleted paragraph can be kept, rewritten or restored, with undo and redo', () => {
@@ -189,6 +195,26 @@ test('Rewrite leaves a following paragraph with a shared prefix intact', () => {
       assert.equal(v.baseline, before);
     }
   }
+});
+
+test('reviewing one correction in a long article leaves distant edits pending', () => {
+  const sections = Array.from({ length: 120 }, (_, i) => {
+    const detail = Array.from(
+      { length: 32 },
+      (unused, j) => 'The observation in row ' + i + '.' + j + ' has the same coordinates.'
+    );
+    return ['## Example ' + i, 'The neigbour in trial ' + i + '.', ...detail].join('\n');
+  });
+  const original = sections.join('\n\n');
+  const draft = original.replaceAll('neigbour', 'neighbour');
+  const v = session(original, draft);
+  assert.equal(v.chunks.length, sections.length);
+  v.apply(review.resolve(v.state, v.chunks[60], 'restore'));
+  assert.equal(v.text, draft.replace('neighbour in trial 60.', 'neigbour in trial 60.'));
+  assert.equal(v.chunks.length, sections.length - 1);
+  assert.ok(cm.commands.undo(v));
+  assert.equal(v.text, draft);
+  assert.equal(v.chunks.length, sections.length);
 });
 
 test('a correction and a later addition stay independent across editing and folding', () => {

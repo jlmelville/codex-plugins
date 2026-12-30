@@ -1,7 +1,7 @@
 {
   "name": "notebook-editor",
-  "version": "0.2.0",
-  "description": "Find, edit and review notebook Markdown with a live preview of math and stored plots. No cell execution.",
+  "version": "0.3.0",
+  "description": "Review and replace text across Markdown cells. Preview math and stored plots without running notebook code.",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Notebook Editor",

@@ -3,6 +3,8 @@ const { EditorView, highlightActiveLine } = require('@codemirror/view');
 const { connect } = require('./host.cjs');
 const {
   review,
+  reviewPanel,
+  rewriteSlot,
   finder,
   findButton,
   FileSession,
@@ -10,7 +12,6 @@ const {
   mountOutline,
   showPassage
 } = require('./core.cjs');
-const { mountReview } = require('./review-ui.cjs');
 const { mountPreview } = require('./preview.cjs');
 const syntax = require('./syntax.cjs');
 const { outlineEntries } = require('./outline.cjs');
@@ -27,16 +28,18 @@ function mount(host, file, initial) {
       syntax.editing('HTML source'),
       syntax.source,
       review.extensions,
+      rewriteSlot.of([]),
       finder.extension,
       highlightActiveLine(),
       EditorView.updateListener.of((change) => listeners.forEach((fn) => fn(change)))
     ]
   });
-  const views = mountReview(editor);
+  const views = reviewPanel.document(editor, syntax.fragment);
   const session = new FileSession(editor, file, initial, { ...views, baseline: host.baseline });
   listeners.push(
     (change) => session.onEdit(change),
     views.update,
+    finder.single(editor).onEdit,
     mountOutline(editor, outlineEntries).update,
     mountPreview(editor, host)
   );
@@ -44,7 +47,6 @@ function mount(host, file, initial) {
     const name = document.querySelector('#filename').textContent;
     showPassage(editor.state, outlineEntries(editor.state), name, session.dirty);
   };
-  findButton.onclick = () => finder.toggle(editor);
   findButton.disabled = false;
   setStatus(
     writable

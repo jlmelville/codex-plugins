@@ -10,7 +10,7 @@
 - Edit shared code in R Markdown Editor. Run `npm run sync:shared` to copy
   it to Notebook Editor and Web Page Editor using the list in
   `tools/check-ui.mjs`. Lint checks equality without changing the copies.
-  Notebook search uses separate cell histories.
+  Notebook Editor coordinates replacement undo across separate cell histories.
 - Preserve the selected-file boundary. R Markdown and HTML use conditional
   desktop writes. Notebook saves may replace only editable Markdown sources.
   Keep rendering offline. Never execute notebook cells or HTML page scripts.

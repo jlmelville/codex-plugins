@@ -1,177 +1,277 @@
-// Each cell owns a CodeMirror document and a separate undo history. Keep
-// one search cursor across their current Markdown, including hidden cells.
-// eslint-disable-next-line max-lines-per-function -- Per-tab scope for the nested handlers.
-function mountFinder(reveal) {
-  const bar = $('#findBar'),
-    field = $('#query'),
-    button = $('#find');
-  const previous = bar.querySelector('[data-prev]'),
-    next = bar.querySelector('[data-next]');
-  const count = bar.querySelector('output'),
-    matchCase = $('#matchCase');
-  const paint = cm.state.StateEffect.define();
-  const extension = cm.state.StateField.define({
-    create: () => cm.view.Decoration.none,
-    update: (value, tr) =>
-      tr.effects.find((effect) => effect.is(paint))?.value ??
-      (tr.docChanged ? cm.view.Decoration.none : value),
-    provide: (f) => EditorView.decorations.from(f)
+// One source for documents, one per Markdown cell for notebooks. Offsets refer
+// to the live CodeMirror draft, including folds but excluding review widgets.
+function findMatches(sources, options, scope) {
+  const literal = (s) => (options.caseSensitive ? s : s.toLowerCase());
+  const wanted = literal(options.search);
+  // CodeMirror's compatibility normalization can also match ² for 2, or
+  // just part of a ligature. Only offer literal source text for replacement.
+  const query = new cm.search.SearchQuery({
+    ...options,
+    literal: true,
+    test: (text) => literal(text) === wanted
   });
-  const mark = cm.view.Decoration.mark({ class: 'cm-searchMatch' });
-  const current = cm.view.Decoration.mark({ class: 'cm-searchMatch cm-searchMatch-selected' });
-  let hits = [],
-    selected = -1,
-    timer,
-    pending = false;
-  const ranges = new Map();
+  const hits = [];
+  if (!query.valid) return hits;
+  for (const source of sources) {
+    if (scope && source !== scope.source) continue;
+    const state = source.view.state;
+    for (const { from, to } of query.getCursor(state, scope?.from, scope?.to))
+      hits.push({ source, from, to });
+  }
+  return hits;
+}
 
-  function highlight(cell) {
-    if (!cell) return;
-    const spans = (ranges.get(cell) || []).map((hit) =>
-      (hit === hits[selected] ? current : mark).range(hit.from, hit.to)
+function matchIndex(hits, active, direction) {
+  const index = active?.index ?? -1;
+  const range = active?.view.state.selection.main;
+  if (direction < 0) {
+    const at = hits.findLastIndex(
+      (h) => h.source.index < index || (h.source === active && h.to <= range.from)
     );
-    cell.view.dispatch({ effects: paint.of(cm.view.Decoration.set(spans)) });
+    return at < 0 ? hits.length - 1 : at;
+  }
+  const at = hits.findIndex(
+    (h) =>
+      h.source.index > index ||
+      (h.source === active && h.from >= (direction ? range.to : range.from))
+  );
+  return Math.max(0, at);
+}
+
+function revealMatch({ view }, from, to) {
+  const selection = cm.state.EditorSelection.single(from, to);
+  const effects = [cm.view.EditorView.scrollIntoView(selection.main, { y: 'center' })];
+  const block = view.lineBlockAt(from);
+  if (block.widget) effects.push(cm.merge.uncollapseUnchanged.of(block.from));
+  view.dispatch({ selection, effects, userEvent: 'select.search' });
+}
+
+const finder = (() => {
+  const paint = cm.state.StateEffect.define();
+  const { Decoration } = cm.view;
+  const extension = cm.state.StateField.define({
+    create: () => Decoration.none,
+    update: (value, tr) =>
+      tr.effects.find((e) => e.is(paint))?.value ?? (tr.docChanged ? Decoration.none : value),
+    provide: (f) => cm.view.EditorView.decorations.from(f)
+  });
+  const mark = Decoration.mark({ class: 'cm-searchMatch' });
+  const current = Decoration.mark({ class: 'cm-searchMatch cm-searchMatch-selected' });
+
+  function highlights() {
+    const ranges = new Map();
+    function draw(source, selected) {
+      const spans = (ranges.get(source) ?? []).map((hit) =>
+        (hit === selected ? current : mark).range(hit.from, hit.to)
+      );
+      source.view.dispatch({ effects: paint.of(Decoration.set(spans)) });
+    }
+    function refresh(hits, selected) {
+      const affected = new Set(ranges.keys());
+      ranges.clear();
+      for (const hit of hits) {
+        if (!ranges.has(hit.source)) ranges.set(hit.source, []);
+        ranges.get(hit.source).push(hit);
+        affected.add(hit.source);
+      }
+      for (const source of affected) draw(source, selected);
+    }
+    return { draw, refresh };
   }
 
-  function report() {
-    previous.disabled = next.disabled = !hits.length;
-    count.textContent = !field.value
-      ? ''
-      : !hits.length
-        ? 'No matches'
-        : selected < 0
-          ? hits.length + (hits.length === 1 ? ' match' : ' matches')
-          : selected + 1 + ' of ' + hits.length;
+  function controls(bar) {
+    const field = bar.querySelector('input');
+    const matchCase = bar.querySelector('#matchCase');
+    const word = bar.querySelector('#wholeWord');
+    const limit = bar.querySelector('#inSelection');
+    const previous = bar.querySelector('[data-prev]');
+    const next = bar.querySelector('[data-next]');
+    const count = bar.querySelector('output');
+    function report(total, index) {
+      previous.disabled = next.disabled = !total;
+      count.textContent = !field.value
+        ? ''
+        : !total
+          ? 'No matches'
+          : index < 0
+            ? total + (total === 1 ? ' match' : ' matches')
+            : index + 1 + ' of ' + total;
+    }
+    function options() {
+      return { search: field.value, caseSensitive: matchCase.checked, wholeWord: word.checked };
+    }
+    function bind(search, move, cancel) {
+      field.oninput = search;
+      field.onblur = cancel;
+      matchCase.onchange = word.onchange = limit.onchange = search;
+      previous.onclick = () => move(-1);
+      next.onclick = () => move(1);
+      field.onkeydown = (event) => {
+        if (event.key !== 'Enter' || event.isComposing) return;
+        event.preventDefault();
+        move(event.shiftKey ? -1 : 1);
+      };
+    }
+    return { field, limit, options, report, bind };
   }
 
-  function refresh() {
-    const affected = new Set(ranges.keys());
-    ranges.clear();
-    hits = [];
-    selected = -1;
-    const query = new cm.search.SearchQuery({
-      search: field.value,
-      literal: true,
-      caseSensitive: matchCase.checked
-    });
-    if (!bar.hidden && query.valid) {
-      for (const cell of cells.values()) {
-        const found = Array.from(query.getCursor(cell.view.state), ({ from, to }) => ({
-          cell,
-          from,
-          to
-        }));
-        if (!found.length) continue;
-        ranges.set(cell, found);
-        affected.add(cell);
-        for (const hit of found) hits.push(hit);
+  // Keep the original range while Find visits individual matches. Never
+  // silently broaden a scoped replacement after a deletion or disk reload.
+  function selectionScope(limit) {
+    let range;
+    function capture(source) {
+      const selection = source?.view.state.selection.main;
+      range =
+        selection && !selection.empty ? { source, from: selection.from, to: selection.to } : null;
+      limit.disabled = !range;
+      if (range && range.to - range.from < 200) {
+        const text = source.view.state.sliceDoc(range.from, range.to);
+        if (!text.includes('\n')) return text;
       }
     }
-    for (const cell of affected) highlight(cell);
-    report();
-  }
-
-  function move(direction) {
-    clearTimeout(timer);
-    if (!hits.length) return;
-    const old = hits[selected];
-    if (old) selected = (selected + direction + hits.length) % hits.length;
-    else {
-      const index = activeCell?.index ?? -1,
-        start = activeCell?.view.state.selection.main.from ?? 0;
-      selected =
-        direction < 0
-          ? hits.findLastIndex(
-              (h) => h.cell.index < index || (h.cell.index === index && h.to <= start)
-            )
-          : hits.findIndex(
-              (h) => h.cell.index > index || (h.cell.index === index && h.from >= start)
-            );
-      if (selected < 0) selected = direction < 0 ? hits.length - 1 : 0;
+    function map(change) {
+      if (!range || range.source.view !== change.view) return;
+      if (change.transactions.some((tr) => tr.isUserEvent('input.reload'))) {
+        range = null;
+        limit.disabled = !limit.checked;
+      } else {
+        range.from = change.changes.mapPos(range.from, -1);
+        range.to = change.changes.mapPos(range.to, 1);
+      }
     }
-    const hit = hits[selected];
-    if (old && old.cell !== hit.cell) highlight(old.cell);
-    highlight(hit.cell);
-    reveal(hit.cell, hit.from, hit.to, false);
-    field.focus({ preventScroll: true });
-    report();
+    return { capture, map, get: () => (limit.checked ? (range ?? {}) : null) };
   }
 
-  function search() {
-    clearTimeout(timer);
-    refresh();
-    if (hits.length) timer = setTimeout(() => move(0), 150);
+  function results(ui, replace, active, reveal) {
+    const marks = highlights();
+    let hits = [],
+      selected;
+    function report(index, repaint) {
+      // Reload also moves focus and selection. Only a new hit or a new
+      // result set needs to update the controls and their live count.
+      if (!repaint && selected === hits[index]) return;
+      const old = selected;
+      selected = hits[index];
+      if (repaint) marks.refresh(hits, selected);
+      else {
+        if (old && old.source !== selected?.source) marks.draw(old.source);
+        if (selected) marks.draw(selected.source, selected);
+      }
+      ui.report(hits.length, index);
+      replace.update(hits, selected);
+    }
+    function locate(matches) {
+      if (matches) hits = matches;
+      const target = active();
+      const range = target?.view.state.selection.main;
+      report(
+        hits.findIndex((h) => h.source === target && h.from === range.from && h.to === range.to),
+        !!matches
+      );
+    }
+    function jump(direction) {
+      if (!hits.length) return;
+      report(matchIndex(hits, active(), direction), false);
+      reveal(selected.source, selected.from, selected.to, false);
+    }
+    return { locate, jump };
   }
 
-  function toggle() {
-    clearTimeout(timer);
-    bar.hidden = !bar.hidden;
-    button.setAttribute('aria-expanded', String(!bar.hidden));
-    if (bar.hidden) {
+  function mount(sources, active, reveal) {
+    const bar = document.querySelector('#findBar');
+    const button = document.querySelector('#find');
+    const ui = controls(bar);
+    const scope = selectionScope(ui.limit);
+    let timer,
+      pending = false;
+    const cancel = () => clearTimeout(timer);
+    const replace = replacementPanel(
+      bar,
+      (hit) => {
+        cancel();
+        reveal(hit.source, hit.from, hit.to, false);
+        hit.source.view.focus();
+      },
+      () => found.jump(0)
+    );
+
+    const found = results(ui, replace, active, reveal);
+    function refresh() {
+      pending = false;
+      found.locate(bar.hidden ? [] : findMatches(sources(), ui.options(), scope.get()));
+    }
+    function move(direction) {
+      cancel();
+      found.jump(direction);
+      ui.field.focus({ preventScroll: true });
+    }
+    function search() {
+      cancel();
       refresh();
-      if (activeCell && !activeCell.row.hidden) activeCell.view.focus();
-      else button.focus();
-      return;
+      if (ui.field === document.activeElement) timer = setTimeout(() => found.jump(0), 150);
+      else found.jump(0);
     }
-    const state = activeCell?.view.state;
-    if (state) {
-      const { from, to } = state.selection.main;
-      const text = state.sliceDoc(from, to);
-      if (text && text.length < 200 && !text.includes('\n')) field.value = text;
-    }
-    field.focus();
-    field.select();
-    search();
-  }
-
-  function onEdit(cell, change) {
-    if (bar.hidden) return;
-    if (change.docChanged) {
-      clearTimeout(timer);
-      // Dispatching decorations from a CodeMirror update listener is reentrant.
-      // A reload can replace many cells in this same turn.
-      if (pending) return;
-      pending = true;
-      queueMicrotask(() => {
-        pending = false;
+    function toggle() {
+      cancel();
+      bar.hidden = !bar.hidden;
+      button.setAttribute('aria-expanded', String(!bar.hidden));
+      ui.limit.checked = false;
+      if (bar.hidden) {
         refresh();
-      });
-    } else if (change.selectionSet && cell.view.hasFocus) {
-      const hit = hits[selected],
-        { from, to } = change.state.selection.main;
-      if (hit && (cell !== hit.cell || from !== hit.from || to !== hit.to)) {
-        selected = -1;
-        queueMicrotask(() => {
-          highlight(hit.cell);
-          report();
-        });
+        const source = active();
+        if (source && !source.row?.hidden) source.view.focus();
+        else button.focus();
+        return;
       }
+      const text = scope.capture(active());
+      if (text) ui.field.value = text;
+      replace.open(sources().some((source) => !source.view.state.readOnly));
+      ui.field.focus();
+      ui.field.select();
+      refresh();
     }
+    ui.bind(search, move, cancel);
+    bindToggle(button, bar, toggle);
+    function onEdit(change) {
+      if (bar.hidden) return;
+      if (change.docChanged) {
+        cancel();
+        scope.map(change);
+        replace.invalidate();
+      } else {
+        if (change.selectionSet || change.focusChanged) queueMicrotask(() => found.locate());
+        return;
+      }
+      // Cell updates and highlights can trigger other listeners. Repaint once
+      // after all transactions, outside the active CodeMirror update.
+      if (!pending) queueMicrotask(refresh);
+      pending = true;
+    }
+    return { onEdit };
   }
 
-  button.onclick = toggle;
-  field.oninput = search;
-  field.onblur = () => clearTimeout(timer);
-  matchCase.onchange = search;
-  previous.onclick = () => move(-1);
-  next.onclick = () => move(1);
-  bar.querySelector('[data-close]').onclick = toggle;
-  field.onkeydown = (event) => {
-    if (event.key === 'Enter' && !event.isComposing) {
-      event.preventDefault();
-      move(event.shiftKey ? -1 : 1);
-    }
-  };
-  document.addEventListener('keydown', (event) => {
-    if (
-      event.key === 'Escape' &&
-      !event.isComposing &&
-      !bar.hidden &&
-      !document.querySelector('dialog[open]')
-    ) {
+  function bindToggle(button, bar, toggle) {
+    button.onclick = toggle;
+    bar.querySelector('[data-close]').onclick = toggle;
+    document.addEventListener('keydown', (event) => {
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        bar.hidden ||
+        document.querySelector('dialog[open]')
+      )
+        return;
       event.preventDefault();
       toggle();
-    }
-  });
-  return { extension, onEdit };
-}
+    });
+  }
+  function single(view) {
+    const source = { view, index: 0 };
+    return mount(
+      () => [source],
+      () => source,
+      revealMatch
+    );
+  }
+  return { extension, mount, single };
+})();

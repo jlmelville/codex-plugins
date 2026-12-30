@@ -1,7 +1,7 @@
 {
   "name": "rmd-editor",
-  "version": "0.5.0",
-  "description": "Edit R Markdown locally, review changes against Git and preview with pkgdown or Quarto.",
+  "version": "0.6.0",
+  "description": "Edit R Markdown, review replacements and rewrite changes inline. Preview locally with pkgdown or Quarto.",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "R Markdown Editor",

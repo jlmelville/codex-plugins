@@ -37,9 +37,12 @@ to get a source tab with the viewer menu.
   clears the trail.
 - **Find** searches the draft, including folded text. Use **Enter** and
   **Shift+Enter** to move between matches. **Escape** returns to the source.
+  [Replace…](../../README.md#find-and-replace) includes tag names and attributes.
+  In **Review all…**, uncheck any markup you want to preserve.
 - **Review** compares the draft with the file in Git HEAD, or with the text
   at open when Git has no readable copy. **Changes only** folds unchanged
-  lines. Use **F7** and **Shift+F7** to step through changes. Keep, rewrite or
+  lines. Use the [Change list](../../README.md#review-a-round-of-edits) to filter
+  groups and **F7** or **Shift+F7** to step through them. Keep, rewrite inline or
   restore each passage, including deletions. Undo reverses a review decision.
   **Rewrite** shows the original source above the proposed wording.
   Press **⌘/Ctrl+Enter** to keep the rewrite or **Escape** to cancel.

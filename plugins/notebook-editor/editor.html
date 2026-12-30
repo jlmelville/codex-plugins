@@ -17,6 +17,7 @@
       <div class="label">
         <strong id="name">Notebook Editor</strong>
         <span id="status" role="status">Opening…</span>
+        <span id="historyNote" role="status" hidden></span>
         <button type="button" id="copyDraft" hidden>Copy edits</button>
         <nav hidden aria-label="Notebook">
           <span id="summary"></span>
@@ -127,6 +128,9 @@
         hidden
       ></button>
       <label><input type="checkbox" id="compact" checked />Changes only</label>
+      <button type="button" id="showChanges" aria-expanded="false" aria-controls="changeList">
+        Change list
+      </button>
       <span id="remaining" role="status"></span>
       <div class="actions">
         <button type="button" id="previous" title="Previous change (Shift+F7)">Previous</button>
@@ -146,10 +150,17 @@
         autocapitalize="off"
         spellcheck="false"
       />
-      <div class="actions">
-        <label class="case" title="Match case"
-          ><input type="checkbox" id="matchCase" aria-label="Match case" />Aa</label
+      <div class="findOptions">
+        <label><input type="checkbox" id="matchCase" /> Match case</label>
+        <label><input type="checkbox" id="wholeWord" /> Whole words</label>
+        <label title="Select text before opening Find"
+          ><input type="checkbox" id="inSelection" /> In selection</label
         >
+      </div>
+      <div class="actions">
+        <button id="showReplace" type="button" aria-controls="replaceBar" aria-expanded="false">
+          Replace…
+        </button>
         <output aria-live="polite"></output>
         <button
           type="button"
@@ -199,7 +210,32 @@
           </svg>
         </button>
       </div>
+      <div id="replaceBar" hidden>
+        <input
+          type="text"
+          aria-label="Replace with"
+          placeholder="Replace with"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+        <button type="button" id="replaceOne">Replace</button>
+        <button type="button" id="replaceAll" aria-haspopup="dialog">Review all…</button>
+      </div>
     </div>
+    <dialog id="replacePreview" aria-labelledby="replaceTitle">
+      <strong id="replaceTitle">Review replacements</strong>
+      <p>Uncheck matches to skip them. One Undo reverses the whole edit.</p>
+      <div role="group" id="proposals" aria-label="Proposed replacements"></div>
+      <div class="actions">
+        <output aria-live="polite"></output>
+        <button type="button" data-earlier>Previous page</button>
+        <button type="button" data-later>Next page</button>
+        <button type="button" data-cancel>Cancel</button>
+        <button type="button" data-apply>Apply</button>
+      </div>
+    </dialog>
 
     <div id="structural" hidden></div>
     <dialog id="passage" aria-labelledby="passageTitle">
@@ -234,6 +270,15 @@
     </dialog>
     <div hidden id="alert" role="alert"></div>
     <div id="workspace">
+      <aside id="changeList" aria-label="Review changes" hidden>
+        <div class="filters" role="group" aria-label="Filter changes">
+          <button type="button" data-kind="all">All</button>
+          <button type="button" data-kind="added">Added</button>
+          <button type="button" data-kind="changed">Changed</button>
+          <button type="button" data-kind="deleted">Deleted</button>
+        </div>
+        <div id="changeRows"></div>
+      </aside>
       <aside id="locations" aria-label="Notebook outline" hidden>
         <div class="outline-search">
           <input
@@ -276,8 +321,11 @@
       /* host.js */
       /* syntax.js */
       /* review.js */
+      /* passages.js */
+      /* changes.js */
       /* session.js */
       /* notebook.js */
+      /* replace.js */
       /* find.js */
       /* preview.js */
       /* recovery.js */

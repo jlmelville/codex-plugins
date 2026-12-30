@@ -23,13 +23,18 @@ for (const [name, ext, header, location] of [
     }
     writeFileSync(path, source);
     const ui = await open(t, page, name, path);
+    await ui.locator('#review').click();
+    await ui.locator('#checkpoint').click();
+    await ui.locator('#compact').uncheck();
     const field = ui.locator('main .cm-content').nth(ext === 'ipynb' ? 1 : 0);
     await field.press('ControlOrMeta+Home');
     await field.press('ArrowDown');
     await field.press('ArrowDown');
     await field.press('Shift+ArrowDown');
     await field.press('Shift+ArrowDown');
-    await field.press('F8');
+    await ui.locator('#showChanges').click();
+    await page.keyboard.press('F8');
+    assert.ok(await ui.locator('#changeList').isHidden());
     const button = ui.getByRole('button', { name: 'Copy reference' });
     await button.click();
     const copy = ui.getByRole('textbox', { name: 'Passage reference' });

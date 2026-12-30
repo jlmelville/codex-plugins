@@ -35,8 +35,9 @@ output text, code blocks and plots stay in the preview. **Refresh** renders
 the draft again. **Auto**, **Light** and **Dark** affect the preview only.
 
 Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before closing.
-Save writes all edited Markdown cells. Undo works within each cell. Unsaved
-changes live only in the open tab.
+Save writes all edited Markdown cells. Unsaved changes live only in the
+open tab. A [replacement across cells](../../README.md#find-and-replace)
+can be undone as a single edit.
 
 ## Working alongside another editor
 
@@ -61,10 +62,16 @@ select and copy each edited Markdown cell before reopening the notebook.
 
 Click **Find** to search the current Markdown across all cells, including
 unsaved changes, locked cells and folded sections. A short selection fills
-the field. The query is literal, so TeX commands work as typed. **Aa**
-matches case. Use the arrows or **Enter** and **Shift+Enter** to wrap between
+the field. The query is literal, so TeX commands work as typed. Check **Match case**
+for an exact case match. Use the arrows or **Enter** and **Shift+Enter** to wrap between
 matches. **Escape** returns to the selected text. Search skips code cells,
 stored results and deletions shown for review.
+
+[Replace…](../../README.md#find-and-replace) skips locked cells. **Review all…**
+shows the cell and line of each proposed replacement. Undo or redo the
+whole batch from any affected cell. If a later edit in another affected
+cell blocks that action, resolve the newer edit first. The editor leaves
+all cells alone if their histories no longer agree.
 
 ## Review
 
@@ -76,16 +83,19 @@ The same comparison stays available after saving and toggling Review.
 
 **Changes only** folds unchanged cells and long unchanged passages. Use
 **Previous** and **Next** or **Shift+F7** and **F7** to move through the
-remaining groups. Click a fold, jump to a cell or use Find to reveal text.
+remaining groups. The [Change list](../../README.md#review-a-round-of-edits)
+filters passages across Markdown cells and shows their cell and line numbers.
+Click a fold, jump to a cell or use Find to reveal text.
 
 - **Keep** accepts the displayed wording or deletion for this tab.
-- **Rewrite** starts from the draft or the deleted passage. The box
+- **Rewrite** opens inside the cell with the draft or deleted passage. It
   highlights Markdown, TeX and fenced Python or R using the surrounding
   cell for context. **Keep rewrite** or **⌘/Ctrl+Enter** accepts the edit.
   **Cancel** or **Escape** leaves it alone.
 - **Restore original** or **Remove addition** changes the draft.
 - **Undo** in the review bar reverses the latest edit or decision across
-  cells. The regular undo shortcut works within the focused cell.
+  cells. The regular undo shortcut works within the focused cell,
+  except for replacements spanning several cells.
 
 Use **Save** to write changed Markdown. Nothing in Review stages, commits
 or runs code. Whole cells added or removed since the commit appear in a
@@ -166,7 +176,7 @@ The template lists the scripts in load order. The session holds the cells
 and file revision. The application connects Find, Review and Preview to one
 navigation function so every route can reveal a folded match.
 
-The editor shares `host.js` and `review.js` with
+The editor shares Find, Replace, host, navigation and review code with
 [R Markdown Editor](../rmd-editor/). Each plugin ships its own copy.
 See the [dependency review and build instructions](../../tools/codemirror/)
 for the Python highlighter, locked packages and MIT notices, and the

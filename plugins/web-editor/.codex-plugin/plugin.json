@@ -1,7 +1,7 @@
 {
   "name": "web-editor",
-  "version": "0.2.0",
-  "description": "Edit local HTML, compare against Git and preview styled prose while typing. Page scripts stay off.",
+  "version": "0.3.0",
+  "description": "Edit local HTML, review replacements and rewrite changes inline beside a styled preview. Page scripts stay off.",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Web Page Editor",

@@ -28,6 +28,49 @@ With no selection you get the current line. Notebook references use line
 numbers within the Markdown cell and include its number and ID when available.
 Unsaved drafts are labeled. Nothing is saved or sent.
 
+## Find and replace
+
+Open **Find** to search the current draft, including folded text. Use
+**Match case** or **Whole words** to narrow the results. To work on one
+passage, select it before opening Find and check **In selection**. The
+range follows edits as you step through matches. In a notebook the
+selection belongs to one Markdown cell.
+
+Choose **Replace…** and enter the new wording. Use **Replace** for the
+highlighted match or **Review all…** to inspect the proposed changes in
+context. Uncheck any you want to skip, then confirm the count. Empty
+replacement text deletes matches. Backslashes and dollar signs are literal.
+
+Check equations, links, code and markup in the source before applying a
+batch. In notebooks only editable Markdown can change. One **Undo** from
+the source reverses the batch, including changes across cells. Use
+**Save** when you want to write the draft to disk.
+
+## Review a round of edits
+
+Save your writing and choose **Review** → **Set checkpoint** before asking
+an agent to edit the file. Choose **Reload & review** when it finishes.
+The checkpoint shows what changed since you set it, including any further
+edits of your own. Switch **Compare with** to Git for the full set of
+uncommitted changes. Checkpoints last for the current tab.
+
+Open **Change list** for excerpts, source locations and counts. Choose
+**Added**, **Changed** or **Deleted** to narrow the list and step through
+it with **Next** or **Previous** (**F7** or **Shift+F7**). Each row is one
+review decision. Nearby edits can appear together under **Changed**.
+Longer passages show word counts. In very long or heavily revised files,
+one decision can cover several passages. Check the highlighted text before
+keeping or restoring a group.
+
+Choose **All** or close the list to navigate every change again. The source
+and remaining count always include all groups. During a disk conflict, every
+difference still needs a decision.
+
+**Rewrite** opens in the source beside the passage. Edit the proposed
+wording or start from the deleted text. **⌘/Ctrl+Enter** keeps the rewrite,
+**Escape** cancels it, and **Undo** in the review bar reverses a decision.
+Use **Save** to write your draft.
+
 ## Web Page Editor
 
 [**Web Page Editor**](plugins/web-editor/) puts HTML source beside a live,
@@ -181,8 +224,9 @@ A pin applies to every plugin from this marketplace in the current Codex
 profile. Set it separately on each machine. Branches and tags can move,
 so use the full 40-character ID (SHA) of a commit you've reviewed.
 The [example commit](https://github.com/jlmelville/codex-plugins/commit/0552bf0aeb688060faac81995aeb686cb2291043)
-includes R Markdown Editor 0.5.0, Notebook Editor 0.2.0 and Web Page Editor
-0.2.0. Substitute the revision you reviewed.
+predates Find and Replace and inline Rewrite. It installs R Markdown Editor
+0.5.0, Notebook Editor 0.2.0 and Web Page Editor 0.2.0. Substitute the
+revision you reviewed.
 
 **New installation.** Add the marketplace with `--ref`, install the editor
 and restart the desktop app. Then [try the example](#try-it).
@@ -260,7 +304,7 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `npm run format` | Format the web, Python, R and shell sources in place |
 | `npm run format:check` | Check formatting without rewriting files |
 | `npm run lint` | ESLint, editor script dependencies, HTML validation, Stylelint, Ruff and ShellCheck |
-| `npm run sync:shared` | Overwrite the eight shared copies in Notebook and Web Page Editor from R Markdown Editor, then check the UI |
+| `npm run sync:shared` | Copy the [shared files](tools/check-ui.mjs) from R Markdown Editor into Notebook and Web Page Editor, then check the UI |
 | `npm run metrics` | Inspect dependencies and the most complex functions in each browser UI |
 | `npm run check:vendor` | Rebuild all bundles and license notices in memory and compare them byte for byte |
 | `npm run test:node` | R Markdown launcher, protocol, review, Find, highlighting and reinstall checks |
