@@ -2,11 +2,13 @@
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / ".agents/plugins/marketplace.json").read_bytes())
@@ -32,6 +34,34 @@ FIXTURE = r"""{
    {"cell_type":"raw","metadata":{},"source":"Raw"}
  ],"nbformat":4,"nbformat_minor":2
 }"""
+
+
+class TestPreviewBudget(unittest.TestCase):
+    def test_budget_includes_escaped_markdown_and_stored_output(self):
+        # Simulate Pandoc expansion with a small byte limit. Non-ASCII text
+        # takes six bytes per character in the server's ASCII JSON lines.
+        plugin = runpy.run_path(str(PLUGIN / "server.py"))
+        preview = plugin["preview"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "preview.ipynb"
+            book = json.loads(FIXTURE)
+            book["cells"][1]["outputs"].append(
+                {"output_type": "stream", "name": "stdout", "text": "y" * 300}
+            )
+            path.write_text(json.dumps(book))
+            revision = plugin["version"](path.read_bytes())
+            with patch.dict(
+                preview.__globals__,
+                PREVIEW_LIMIT=800,
+                render_markdown=lambda source: "α" * len(source),
+            ):
+                small = "x" * 100
+                self.assertEqual(preview(path, revision, [small], False)["html"], ["α" * 100])
+                self.assertTrue(preview(path, revision, [small, small], False)["split"])
+                with self.assertRaisesRegex(plugin["Problem"], "stored outputs separately"):
+                    preview(path, revision, [small], True)
+                with self.assertRaisesRegex(plugin["Problem"], "cell exceeds"):
+                    preview(path, revision, [small * 2], False)
 
 
 class TestNotebook(unittest.TestCase):

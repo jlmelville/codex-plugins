@@ -178,7 +178,9 @@ function mountPreview(reveal, call) {
       'Live' + (plots ? ' · ' + plots + (plots === 1 ? ' stored plot' : ' stored plots') : '');
   }
 
-  async function loadOutputs(session, result) {
+  async function loadOutputs(session) {
+    const result = await call('preview_notebook', { revision, sources: [], includeOutputs: true });
+    if (session !== current) return;
     let page = result;
     const parts = [];
     while (page.outputPart !== undefined) {
@@ -190,6 +192,30 @@ function mountPreview(reveal, call) {
     }
     layout(session, result.outputs ?? JSON.parse(parts.join('')));
   }
+
+  // Keep stored plots out of the Markdown budget. Retry oversized batches
+  // from the same source offset, preserving cell order across replies.
+  async function renderSources(session, sources) {
+    const html = [];
+    let count = 16;
+    while (html.length < sources.length) {
+      const group = sources.slice(html.length, html.length + count);
+      const result = await call('preview_notebook', {
+        revision,
+        sources: group,
+        includeOutputs: false
+      });
+      if (session !== current) return;
+      if (result.split && group.length > 1) {
+        count = Math.floor(group.length / 2);
+        continue;
+      }
+      if (result.html?.length !== group.length) throw Error('Incomplete Markdown preview.');
+      html.push(...result.html);
+    }
+    return html;
+  }
+
   async function render(session) {
     if (session !== current || session.busy) return;
     session.busy = true;
@@ -199,15 +225,15 @@ function mountPreview(reveal, call) {
     session.pending.clear();
     const sources = batch.map((c) => c.view.state.doc.toString());
     try {
-      const result = await call('preview_notebook', { revision, sources, includeOutputs: initial });
+      const html = await renderSources(session, sources);
       if (session !== current) return;
       if (initial) {
-        await loadOutputs(session, result);
+        await loadOutputs(session);
         if (session !== current) return;
       }
       batch.forEach((cell, i) => {
         if (!session.pending.has(cell))
-          session.sections.get(cell).replaceChildren(markdown(result.html[i]));
+          session.sections.get(cell).replaceChildren(markdown(html[i]));
       });
       info.textContent = session.label;
       error.hidden = true;

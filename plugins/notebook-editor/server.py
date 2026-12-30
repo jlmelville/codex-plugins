@@ -375,9 +375,13 @@ def stored_outputs(cells):
                         continue
                 except (binascii.Error, ValueError, Problem):
                     pass
-            text = TERMINAL_ESCAPE.sub(
-                "", multiline(data.get("text/plain", output.get("text", "")))
-            )
+            if output.get("output_type") == "error":
+                # A failed cell has neither a MIME bundle nor a stream. Keep
+                # its plain exception summary beside any preceding messages.
+                text = f"{output.get('ename', 'Error')}: {output.get('evalue', '')}"
+            else:
+                text = multiline(data.get("text/plain", output.get("text", "")))
+            text = TERMINAL_ESCAPE.sub("", text)
             if text.strip():
                 lines.append(text.rstrip("\r\n"))
         if lines:
@@ -387,6 +391,8 @@ def stored_outputs(cells):
 # Codex accepts a 16 MiB JSON line. Split even inside a single large PNG.
 # ASCII JSON can at most double in size when quoted in the outer response.
 PART_SIZE = 6 * 1024 * 1024
+# Leave space for the tool result and JSON-RPC envelope.
+PREVIEW_LIMIT = 15 * 1024 * 1024
 
 
 def output_page(path, revision, part=0):
@@ -422,6 +428,14 @@ def preview(path, revision, sources, include_outputs):
             result["html"] = list(pool.map(render_markdown, sources))
     else:
         result["html"] = [render_markdown(source) for source in sources]
+    # Pandoc's source positions and MathML can expand short text dramatically.
+    # Measure the whole ASCII JSON payload, including any quoted output part.
+    if len(json.dumps(result, separators=(",", ":"))) > PREVIEW_LIMIT:
+        if include_outputs:
+            raise Problem("Preview exceeds the size limit. Request stored outputs separately.")
+        if len(sources) > 1:
+            return {"revision": revision, "split": True}
+        raise Problem("A rendered Markdown cell exceeds the preview size limit. Shorten the cell.")
     return result
 
 
