@@ -181,6 +181,12 @@
         </div>
       </div>
     </template>
+    <dialog id="passage" aria-labelledby="passageTitle">
+      <strong id="passageTitle">Copy passage reference</strong>
+      <p id="passageHint">Use your keyboard’s Copy shortcut, then paste where you need it.</p>
+      <textarea aria-label="Passage reference" aria-describedby="passageHint" readonly></textarea>
+      <div class="actions"><button type="button">Close</button></div>
+    </dialog>
     <dialog id="draftCopy" aria-labelledby="draftTitle">
       <strong id="draftTitle">Copy your draft</strong>
       <p id="copyHint">Use your keyboard’s Copy shortcut to copy the entire source.</p>
@@ -213,6 +219,13 @@
             spellcheck="false"
           />
           <span id="outlineCount" role="status"></span>
+          <button
+            type="button"
+            id="reference"
+            title="Copy the selected source or current line with its location"
+          >
+            Copy reference
+          </button>
         </div>
         <!-- [html-validate-disable-next prefer-native-element -- Wrap long headings and keep focus in the filter.] -->
         <div id="destinations" role="listbox" aria-label="Headings and R chunks"></div>

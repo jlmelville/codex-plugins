@@ -33,6 +33,7 @@ export default [
       globals: {
         finder: 'readonly',
         mountOutline: 'readonly',
+        showPassage: 'readonly',
         review: 'readonly',
         selectedFile: 'readonly',
         FileSession: 'readonly',

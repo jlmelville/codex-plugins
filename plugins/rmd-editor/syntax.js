@@ -216,6 +216,7 @@ const rmdSyntax = (() => {
           title,
           reference,
           start: node.from,
+          end: node.to,
           parent: parents.findLast(Boolean),
           at: node.getChild('CodeText')?.from ?? node.from
         });

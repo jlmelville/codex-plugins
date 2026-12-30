@@ -664,6 +664,7 @@ pre {
     sans-serif;
   cursor: pointer;
 }
+#passage,
 #draftCopy,
 #rewrite {
   width: min(640px, 94vw);
@@ -673,16 +674,19 @@ pre {
   border-radius: 12px;
   padding: 16px;
 }
+#passage::backdrop,
 #draftCopy::backdrop,
 #rewrite::backdrop {
   background: rgb(0 0 0 / 0.25);
 }
+#passage textarea,
 #copyText {
   font:
     14px/1.5 ui-monospace,
     monospace;
   padding: 8px;
 }
+#passage textarea,
 #copyText,
 #rewriteText {
   width: 100%;
@@ -696,6 +700,9 @@ pre {
 }
 #rewriteText .cm-content {
   padding: 10px 6px;
+}
+#passage textarea {
+  overflow: auto;
 }
 #rewrite .actions {
   justify-content: flex-end;

@@ -202,6 +202,12 @@
     </div>
 
     <div id="structural" hidden></div>
+    <dialog id="passage" aria-labelledby="passageTitle">
+      <strong id="passageTitle">Copy passage reference</strong>
+      <p id="passageHint">Use your keyboard’s Copy shortcut, then paste where you need it.</p>
+      <textarea aria-label="Passage reference" aria-describedby="passageHint" readonly></textarea>
+      <div class="actions"><button type="button">Close</button></div>
+    </dialog>
     <dialog id="draftCopy" aria-labelledby="copyTitle">
       <strong id="copyTitle">Copy your Markdown edits</strong>
       <p id="copyHelp">
@@ -243,6 +249,13 @@
             spellcheck="false"
           />
           <span id="outlineCount" role="status"></span>
+          <button
+            type="button"
+            id="reference"
+            title="Copy the selected source or current line with its location"
+          >
+            Copy reference
+          </button>
         </div>
         <!-- [html-validate-disable-next prefer-native-element -- Wrap long cell captions and keep focus in the filter.] -->
         <div id="destinations" role="listbox" aria-label="Headings and Markdown cells"></div>
