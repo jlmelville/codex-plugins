@@ -1,11 +1,12 @@
 function mountOutline(view, entries) {
   const back = document.querySelector('#back');
   const trail = [];
-  const picker = outlinePicker((item) => jump(item.at));
-  const panel = mountOutlinePanel(back, refresh, () => view.focus());
-  function refresh() {
-    picker.update(entries(view.state), (item) => item.start <= view.state.selection.main.head);
-  }
+  const picker = outlinePicker(
+    (item) => jump(item.at),
+    () => entries(view.state),
+    (item) => item.start <= view.state.selection.main.head
+  );
+  const panel = mountOutlinePanel(back, picker, () => view.focus());
   function reveal(selection) {
     const effects = [cm.view.EditorView.scrollIntoView(selection.main, { y: 'center' })];
     for (const pos of new Set([selection.main.anchor, selection.main.head])) {
@@ -39,7 +40,7 @@ function mountOutline(view, entries) {
   function update(change) {
     if (change.docChanged && trail.length) mapTrail(change);
     if (panel.hidden) return;
-    if (change.docChanged) refresh();
+    if (change.docChanged) picker.changed(change);
     else if (change.selectionSet) picker.locate();
   }
   return { update };

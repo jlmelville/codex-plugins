@@ -29,11 +29,8 @@ function cellLocations(cell) {
 }
 
 // Keep parsing local to the changed cell. Reuse results for the other drafts.
-function notebookLocations(picker) {
+function notebookLocations() {
   const cache = new Map();
-  function current(item) {
-    return item.cell === activeCell && item.start <= activeCell.view.state.selection.main.head;
-  }
   return () => {
     const entries = [];
     for (const cell of cells.values()) {
@@ -41,23 +38,27 @@ function notebookLocations(picker) {
       if (cache.get(cell)?.doc !== doc) cache.set(cell, { doc, entries: cellLocations(cell) });
       entries.push(...cache.get(cell).entries);
     }
-    picker.update(entries, current);
+    return entries;
   };
 }
 
 function mountOutline(reveal) {
   const back = $('#back');
   const trail = [];
-  const picker = outlinePicker(({ cell, at }) => {
+  function jump({ cell, at }) {
     const prior = activeCell ?? firstVisibleCell() ?? cells.values().next().value;
     const selection = prior.view.state.selection;
     if (cell !== prior || !selection.main.empty || at !== selection.main.head)
       trail.push({ cell: prior, selection });
     back.disabled = !trail.length;
     reveal(cell, at);
-  });
-  const refresh = notebookLocations(picker);
-  const panel = mountOutlinePanel(back, refresh, (button) => {
+  }
+  const picker = outlinePicker(
+    jump,
+    notebookLocations(),
+    (item) => item.cell === activeCell && item.start <= activeCell.view.state.selection.main.head
+  );
+  const panel = mountOutlinePanel(back, picker, (button) => {
     if (activeCell && !activeCell.row.hidden) activeCell.view.focus();
     else button.focus();
   });
@@ -77,7 +78,7 @@ function mountOutline(reveal) {
           if (point.cell === cell) point.selection = point.selection.map(change.changes);
         }
       }
-      if (!panel.hidden) refresh();
+      if (!panel.hidden) picker.changed(change, cell);
     } else if (!panel.hidden && (change.selectionSet || change.focusChanged)) picker.locate();
   }
   return { onEdit };
