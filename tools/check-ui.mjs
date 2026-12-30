@@ -2,7 +2,7 @@
 // references resolved by ESLint, including closures, rather than guessing
 // imports from identifier names. Vendor code is verified separately.
 import { strict as assert } from 'node:assert';
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { ESLint, Linter } from 'eslint';
 import globals from 'globals';
@@ -21,10 +21,16 @@ for (const [target, name] of [
   ['web-editor/shared', 'outline.js'],
   ['web-editor/shared', 'review.js']
 ]) {
+  const source = 'plugins/rmd-editor/' + name;
+  const copy = 'plugins/' + target + '/' + name;
+  if (process.argv.includes('--sync')) {
+    copyFileSync(source, copy);
+    console.log('Copied', copy);
+  }
   assert.equal(
-    read('plugins/' + target + '/' + name),
-    read('plugins/rmd-editor/' + name),
-    target + '/' + name + ' differs from R Markdown Editor'
+    read(copy),
+    read(source),
+    copy + ' differs from ' + source + '. Run npm run sync:shared.'
   );
 }
 for (const { name, source } of plugins) {
