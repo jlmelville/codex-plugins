@@ -39,6 +39,7 @@ function matchTitle(page, text, key, sources) {
     });
   }
 }
+const previewBlocks = 'h1,h2,h3,h4,h5,h6,p,summary';
 function landmarksFor(page, editor) {
   const text = editor.state.doc.toString();
   const key = (s) =>
@@ -53,7 +54,8 @@ function landmarksFor(page, editor) {
   const points = [[0, 0]];
   const root = page.querySelector('main') || page.body;
   const scroll = page.scrollingElement.scrollTop;
-  for (const node of root.querySelectorAll('h2,h3,h4,p,summary')) {
+  for (const node of root.querySelectorAll(previewBlocks)) {
+    if (sources.has(node)) continue; // Preserve the YAML title's source position.
     // Chromium can report boxes for the hidden children of a closed fold.
     if (node.localName !== 'summary' && node.closest('details:not([open])')) continue;
     const label = key(sourceText(node));
