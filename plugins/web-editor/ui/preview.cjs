@@ -49,12 +49,26 @@ function bindControls(pane, button, frame, onResize, onToggle) {
   new ResizeObserver(size).observe(viewport);
 }
 
+function showMissing(details, missing) {
+  details.hidden = !missing.size;
+  details.querySelector('summary').textContent =
+    missing.size + (missing.size === 1 ? ' missing asset' : ' missing assets');
+  const list = details.querySelector('ul');
+  list.replaceChildren();
+  for (const label of missing) {
+    const row = document.createElement('li');
+    row.textContent = label;
+    list.append(row);
+  }
+}
+
 function mountPreview(editor, host) {
   const pane = document.querySelector('#pane'),
     button = document.querySelector('#preview');
   const frame = pane.querySelector('iframe');
   const progress = pane.querySelector('#progress');
-  const loader = resources(host);
+  const details = pane.querySelector('#missingAssets');
+  let loader = resources(host);
   let gen = 0,
     timer,
     page,
@@ -71,12 +85,13 @@ function mountPreview(editor, host) {
       if (id !== gen || state.doc !== editor.state.doc) return;
       display(page, projection.doc);
       nav.bind(state.doc, projection.runs);
-      message(
-        missing ? 'Static · ' + missing + ' missing assets' : 'Live · scripts off',
-        !!missing
-      );
+      showMissing(details, missing);
+      message(missing.size ? 'Static · scripts off' : 'Live · scripts off');
     } catch (error) {
-      if (id === gen) message('Preview failed. Try Refresh.', true);
+      if (id === gen) {
+        details.hidden = true;
+        message('Preview failed. Try Refresh.', true);
+      }
       console.error(error);
     }
   }
@@ -98,7 +113,8 @@ function mountPreview(editor, host) {
   frame.srcdoc = frameShell;
   bindControls(pane, button, frame, () => nav?.schedule(true), schedule);
   pane.querySelector('#refresh').onclick = () => {
-    loader.clear();
+    details.hidden = true;
+    loader = resources(host);
     schedule();
   };
 

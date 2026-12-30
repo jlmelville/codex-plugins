@@ -84,10 +84,15 @@ in a browser separately.
 The helper reads presentation files from the nearest enclosing folder with
 `.git` or `.nojekyll`, falling back to the page's folder. Root-relative paths
 start there. Hidden paths, symbolic links and multiply linked files are
-excluded. The editor requests page resources and then literal CSS URLs,
-each in a batch of up to 128 references and 4 MiB of encoded assets.
-The helper runs with your local file permissions. These path checks assume
-the site is not being changed maliciously while you work.
+excluded. The helper runs with your local file permissions. These path checks
+assume the site is not being changed maliciously while you work.
+
+Expand **missing assets** above the preview to see which references the
+editor skipped and why. The first batch gives local stylesheets priority
+over images. The second resolves literal CSS URLs in those sheets, `<style>`
+blocks and inline `style` attributes. Each batch allows up to 128 distinct
+references and 4 MiB of encoded assets. Editing prose leaves those choices
+intact. After fixing a file on disk, choose **Refresh** to check again.
 
 ## Requirements
 

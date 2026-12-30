@@ -396,6 +396,22 @@ small {
 #progress {
   margin-right: auto;
 }
+#missingAssets {
+  max-height: min(30%, 12rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  padding: 5px 12px;
+  font-size: 12px;
+}
+#missingAssets summary {
+  color: var(--alert);
+  cursor: pointer;
+}
+#missingAssets ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
 
 #width,
 #refresh {
