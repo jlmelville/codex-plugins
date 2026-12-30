@@ -14,7 +14,9 @@ function selectedFile(request, uri, { uniformLines = false } = {}) {
     const mixed = uniformLines && mixedEndings(entry.text);
     const latest = {
       mixed,
-      text: entry.text.replaceAll('\r\n', '\n'),
+      // Preview compares the exact saved source, including mixed line endings.
+      raw: entry.text,
+      text: entry.text.replace(/\r\n?/g, '\n'),
       newline: entry.text.includes('\r\n') ? '\r\n' : '\n',
       etag: meta?.writable === true ? token(meta.etag) : null
     };
@@ -34,14 +36,15 @@ function selectedFile(request, uri, { uniformLines = false } = {}) {
     if (!version.etag || version.mixed) throw new Error('Read only');
     // Choosing the disk text throughout needs confirmation, not a rewrite.
     if (text === version.text) return (await read(version)) ? null : version;
+    const raw = text.replaceAll('\n', version.newline);
     const reply = await request('openai/resources/write', {
       uri,
       ifMatch: version.etag,
-      text: text.replaceAll('\n', version.newline)
+      text: raw
     });
     if (reply.outcome === 'conflict') return null;
     if (reply.outcome !== 'saved' || !token(reply.etag)) throw new Error('Save unconfirmed');
-    return { ...version, text, etag: reply.etag };
+    return { ...version, text, raw, etag: reply.etag };
   }
   return { read, write };
 }

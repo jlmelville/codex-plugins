@@ -77,14 +77,16 @@ function desktopFile(path, file, method, params) {
   return { outcome: 'saved', etag: version(params.text) };
 }
 
-function renderFixture(path) {
+function renderFixture(path, expected) {
+  const snapshot = readFileSync(path);
+  if (!snapshot.equals(Buffer.from(expected))) return { _meta: { sourceChanged: true } };
   // CI doesn't run R. Exercise the display boundary with Pandoc on saved
   // bytes and active content the preview must discard.
   const body = execFileSync(
     'pandoc',
     ['--sandbox', '-f', 'markdown', '--lua-filter', 'plugins/rmd-editor/math.lua', '--mathml'],
     {
-      input: readFileSync(path),
+      input: snapshot,
       encoding: 'utf8'
     }
   );
@@ -108,7 +110,8 @@ export async function open(t, page, name, path, options = {}) {
     assert.ok(frame === page.mainFrame() && frame.url() === (host?.url ?? 'about:blank'));
     if (method === 'ui/initialize') return {};
     if (method === 'tools/call') {
-      if (params.name === 'preview_rmd' && !quarto) return renderFixture(path);
+      if (params.name === 'preview_rmd' && !quarto)
+        return renderFixture(path, params.arguments.expected);
       return plugin.call(params);
     }
     assert.ok(['rmd-editor', 'web-editor'].includes(name));
