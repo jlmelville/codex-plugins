@@ -84,10 +84,10 @@ and **Previous** (F7 and Shift+F7) to move between changes. Nearby edits
 can form a single group. You can edit the source directly at any time.
 
 - **Keep** accepts the draft as it stands, including a deletion.
-- **Rewrite** starts from the proposed wording. For a deletion it opens
-  the removed text so you can put back your own version. **Keep rewrite**
-  applies your edit and marks that change reviewed. **Cancel** leaves
-  the draft and review unchanged.
+- **Rewrite** shows the original text above the proposed wording. For a
+  deletion it opens the removed text so you can put back your own version.
+  **Keep rewrite** or **⌘/Ctrl+Enter** applies your edit and marks that
+  change reviewed. **Cancel** leaves the draft and review unchanged.
 - **Restore original** puts back the earlier wording. For an addition
   this button reads **Remove addition**.
 

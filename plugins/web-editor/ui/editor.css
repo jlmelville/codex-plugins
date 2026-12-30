@@ -367,6 +367,21 @@ dialog::backdrop {
   border-radius: 6px;
   resize: vertical;
 }
+#rewriteOriginal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  background: color-mix(in srgb, CanvasText 5%, Canvas);
+  padding: 10px 14px;
+  margin-top: 10px;
+  border-radius: 5px;
+  overflow: auto;
+  max-height: 20vh;
+  font-size: 13px;
+}
+#rewrite small {
+  margin-right: auto;
+}
 #rewriteText .cm-content {
   padding: 10px 6px;
 }
