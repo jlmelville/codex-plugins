@@ -1,5 +1,6 @@
 // Desktop owns file reads and writes. Only the app's preview tool runs the local renderer.
 import { runPreview, maxBytes } from './renderer.mjs';
+import { editorPlace, placeTool } from './place.mjs';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
@@ -7,17 +8,17 @@ import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const local = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
-const { version } = JSON.parse(local('./.codex-plugin/plugin.json'));
+const manifest = JSON.parse(local('./plugin.json'));
 const html = local('./editor.html')
   .replace(/\/\* ([a-z]+\.js|editor\.css|panes\.css) \*\//g, (_, file) => local(file))
-  .replace('{{version}}', version)
+  .replace('{{version}}', manifest.version)
   .replace('/* vendor */', () => local('./vendor/codemirror.js'));
 // The desktop registry can refresh before an existing chat's server does.
 // Keep the entrypoint stable and serve the previous address for open tabs.
 const previousUri = 'ui://rmd-editor/source-v2.html';
 const viewer = {
   uri: 'ui://rmd-editor/source.html',
-  name: 'R Markdown Editor',
+  name: manifest.extensions['com.openai'].interface.displayName,
   mimeType: 'text/html;profile=mcp-app'
 };
 const open = {
@@ -60,6 +61,7 @@ const baseline = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   _meta: { ui: { visibility: ['app'] } }
 };
+const place = placeTool('rmd_place');
 const run = promisify(execFile);
 
 function problem(message) {
@@ -162,6 +164,7 @@ function renderError({ code, stderr = '', killed }, linux) {
 function fileTool(params) {
   const path = currentFile(params);
   if (!path) return problem('Reopen a local .Rmd file in Codex.');
+  if (params.name === place.name) return { result: editorPlace(path, params.arguments) };
   const args = params.arguments ?? {};
   const count = Object.keys(args).length;
   if (params.name === baseline.name && count === 0) return committed(path);
@@ -171,7 +174,7 @@ function fileTool(params) {
 }
 
 function toolCall(params) {
-  if (params.name === preview.name || params.name === baseline.name) return fileTool(params);
+  if ([preview.name, baseline.name, place.name].includes(params.name)) return fileTool(params);
   const file = params.arguments?.file;
   if (
     params.name === open.name &&
@@ -196,14 +199,14 @@ async function reply(method, params) {
             ? params.protocolVersion
             : supported[0],
           capabilities: { tools: {}, resources: {} },
-          serverInfo: { name: 'rmd-editor', version }
+          serverInfo: { name: manifest.name, version: manifest.version }
         }
       };
     }
     case 'ping':
       return { result: {} };
     case 'tools/list':
-      return { result: { tools: [open, preview, baseline] } };
+      return { result: { tools: [open, preview, baseline, place] } };
     case 'tools/call':
       return toolCall(params);
     case 'resources/list':

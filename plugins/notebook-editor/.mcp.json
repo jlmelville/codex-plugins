@@ -1,5 +1,0 @@
-{
-  "mcpServers": {
-    "notebook-editor": { "command": "/bin/sh", "cwd": ".", "args": ["./start.sh"] }
-  }
-}

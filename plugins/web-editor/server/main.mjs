@@ -2,12 +2,13 @@ import { createInterface } from 'node:readline';
 import { isAbsolute } from 'node:path';
 import { assets } from './assets.mjs';
 import { committed } from './git.mjs';
+import { editorPlace, placeTool } from '../shared/place.mjs';
 import protocol from '../protocol.cjs';
 import { manifest, page } from './page.mjs';
 
 const viewer = {
   uri: 'ui://web-editor/source.html',
-  name: manifest.interface.displayName,
+  name: manifest.extensions['com.openai'].interface.displayName,
   mimeType: 'text/html;profile=mcp-app'
 };
 const html = page();
@@ -30,6 +31,7 @@ function tool(name, description, fields, entry = false) {
   const title = entry ? viewer.name : description;
   return { name, title, description, inputSchema: schema(fields), _meta: meta };
 }
+const place = placeTool('web_place');
 const tools = [
   tool(
     protocol.open,
@@ -44,6 +46,7 @@ const tools = [
     true
   ),
   tool(protocol.review, 'Read the selected page from local Git HEAD', {}),
+  place,
   tool(protocol.assets, 'Read local styles, fonts and images for a static preview', {
     refs: {
       type: 'array',
@@ -90,6 +93,7 @@ async function call({ name, arguments: args = {}, _meta }) {
   if (name === protocol.open && args.file?.resourceUri && protocol.supports(args.file.name))
     return { content: [] };
   const path = selectedPage(_meta);
+  if (name === place.name) return editorPlace(path, args);
   let data;
   if (name === protocol.review && !Object.keys(args).length) data = await committed(path);
   else if (name === protocol.assets && validBatch(args)) data = { items: assets(path, args.refs) };

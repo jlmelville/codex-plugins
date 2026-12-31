@@ -1,4 +1,4 @@
-const { selectedFile } = require('./core.cjs');
+const { selectedFile, flushPlace } = require('./core.cjs');
 const protocol = require('protocol');
 // Only Codex can select a document or write its text. Page content is never
 // a messaging peer. The initial handshake must also work in an opaque frame.
@@ -35,7 +35,9 @@ function connect(onOpen) {
       if (!selected?.resourceUri || !protocol.supports(selected.name)) return;
       file = selected;
       onOpen(selected.name, selectedFile(request, selected.resourceUri, { uniformLines: true }));
-    } else if (msg.method === 'ui/resource-teardown') send({ id: msg.id, result: {} });
+    } else if (msg.method === 'ui/resource-teardown') {
+      Promise.resolve(flushPlace()).finally(() => send({ id: msg.id, result: {} }));
+    }
   }
   async function initialize() {
     await request('ui/initialize', {
@@ -52,6 +54,7 @@ function connect(onOpen) {
   }
   return {
     initialize,
+    place: (args) => request('tools/call', { name: 'web_place', arguments: args }),
     baseline: () => tool(protocol.review),
     assets: (refs) => tool(protocol.assets, { refs })
   };

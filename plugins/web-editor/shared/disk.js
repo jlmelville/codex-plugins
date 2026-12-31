@@ -130,6 +130,13 @@ class FileSession {
     return this.reloadRequired || !!this.disk || this.saved.text !== this.text;
   }
 
+  finishOpen(readOnlyReason) {
+    // The writer can already edit or start a save while the position loads.
+    if (this.dirty || this.transferring) return;
+    setStatus(readOnlyReason || 'Ready', !!readOnlyReason);
+    if (document.activeElement === document.body) this.editor.focus();
+  }
+
   update() {
     const dirty = this.dirty;
     const locked = this.transferring || this.editor.state.readOnly;
@@ -149,6 +156,7 @@ class FileSession {
   }
 
   onEdit(change) {
+    if (change.selectionSet || change.docChanged) placeChanged();
     if (change.docChanged) this.update();
     if (this.transferring || this.reloadRequired) return;
     if (!this.disk) {
@@ -253,6 +261,7 @@ class FileSession {
       });
     }
     this.saved = latest;
+    placeChanged();
     setStatus('Reloaded');
   }
 
@@ -319,6 +328,7 @@ class FileSession {
       const result = await this.file.write(this.disk ?? this.saved, draft);
       if (!result) return this.conflict('File changed on disk. Reload & review to compare.');
       this.saved = result;
+      placeChanged();
       this.leaveDisk();
       this.preview.saved?.(openPreview);
       setStatus(this.saved.text === this.text ? 'Saved' : 'Unsaved');
@@ -329,4 +339,77 @@ class FileSession {
       this.update();
     }
   }
+}
+
+// Store the first visible line separately from the selection. A reader can
+// scroll many pages away from the cursor without moving it.
+function textPlace(session) {
+  const view = session.editor;
+  const scroller = view.scrollDOM;
+  let saved, revision;
+  function version() {
+    if (saved !== session.saved) {
+      saved = session.saved;
+      revision = placeStamp(saved.text);
+    }
+    return revision;
+  }
+  function capture() {
+    if (session.transferring || session.dirty) return null;
+    const { anchor, head } = view.state.selection.main;
+    const source = Math.max(0, Math.round(scroller.scrollTop));
+    const line = view.lineBlockAtHeight(Math.max(0, source - view.documentPadding.top));
+    // scrollIntoView aligns the text itself, excluding the line's leading.
+    const rect = view.coordsAtPos(line.from);
+    const position = {
+      revision: version(),
+      anchor,
+      head,
+      source,
+      top: line.from,
+      offset: rect ? Math.max(0, Math.round(scroller.getBoundingClientRect().top - rect.top)) : 0
+    };
+    // An edit elsewhere may shift every offset. Keep only a numeric hint
+    // for the current passage, preferring a visible caret over a blank line.
+    const caret = view.lineBlockAt(head);
+    const visible = caret.bottom > source && caret.top < source + scroller.clientHeight;
+    const text = view.state.doc.lineAt(visible ? head : line.from).text;
+    if (text.trim()) position.identity = placeStamp(text);
+    return position;
+  }
+  function restore(position) {
+    const { anchor, head, top, offset } = position;
+    const { doc } = view.state;
+    if (position.revision !== version()) {
+      const at = uniqueLine(doc, position.identity);
+      if (at !== undefined)
+        view.dispatch({
+          selection: { anchor: at },
+          effects: cm.view.EditorView.scrollIntoView(at, { y: 'start' })
+        });
+      return false;
+    }
+    if (!(anchor <= doc.length && head <= doc.length && top <= doc.length)) return false;
+    // Let CodeMirror measure wrapped lines before applying the scroll target.
+    view.dispatch({
+      selection: { anchor, head },
+      effects: position.source
+        ? cm.view.EditorView.scrollIntoView(top, { y: 'start', yMargin: -(offset ?? 0) })
+        : []
+    });
+    return true;
+  }
+  return { scroller, capture, restore };
+}
+
+function uniqueLine(doc, stamp) {
+  if (stamp === undefined) return;
+  let found;
+  for (let i = 1; i <= doc.lines; ++i) {
+    const line = doc.line(i);
+    if (placeStamp(line.text) !== stamp) continue;
+    if (found !== undefined) return;
+    found = line.from;
+  }
+  return found;
 }

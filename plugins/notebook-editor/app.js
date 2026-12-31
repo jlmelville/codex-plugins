@@ -106,6 +106,7 @@
         EditorView.domEventHandlers({
           focus() {
             activeCell = cell;
+            placeChanged();
           }
         }),
         notebook.cellHistory(cell),
@@ -115,6 +116,7 @@
           if (change.selectionSet) preview.follow(cell);
           if (cell.view) {
             documentFile.onEdit(cell, change);
+            if (change.selectionSet || change.docChanged) placeChanged();
             notebook.onEdit(cell, change);
             search.onEdit(change);
             outline.onEdit(cell, change);
@@ -177,15 +179,18 @@
   }
   function updateNavigation(arranging = false) {
     const disabled = arranging || !cells.size;
-    $('#find').disabled = $('#outline').disabled = $('#review').disabled = disabled;
+    $('#find').disabled = $('#reference').disabled = $('#review').disabled = disabled;
+    // Even a notebook without prose can have a saved place to forget.
+    $('#outline').disabled = arranging || (!cells.size && !places);
   }
-  function updateTools(data) {
+  function updateTools() {
     updateSummary();
-    $('#context').closest('label').hidden = cells.size === data.cells.length;
+    $('#context').closest('label').hidden = cells.size === documentFile.data.cells.length;
     updateNavigation();
     $('nav').hidden = false;
     $('#preview').disabled = false;
-    documentFile.opened(data);
+    documentFile.update();
+    if (writable && !documentFile.pending()) $('#status').textContent = 'Ready';
   }
 
   let showingCode;
@@ -255,7 +260,8 @@
     }
     notebook.arranged([...cells.values()].filter((cell) => added.has(cell)));
     alertUser('');
-    updateTools(data);
+    documentFile.opened(data);
+    updateTools();
     preview.reloaded();
   }
 
@@ -278,6 +284,7 @@
     $('#back').disabled = !outline.hasTrail();
     updateNavigation();
     documentFile.update();
+    placeChanged();
   }
 
   async function load(file) {
@@ -291,7 +298,12 @@
       for (const c of data.cells)
         rows.append(c.kind === 'markdown' ? addMarkdown(c) : addContext(c, data.language));
       $('#cells').append(rows);
-      updateTools(data);
+      documentFile.opened(data);
+      await rememberPlace(
+        (args) => request('tools/call', { name: 'notebook_place', arguments: args }),
+        notebookPlace(documentFile)
+      );
+      updateTools();
     } catch (error) {
       $('#status').textContent = 'Could not open';
       alertUser(error.message);

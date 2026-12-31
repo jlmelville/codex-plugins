@@ -10,13 +10,15 @@ const {
   FileSession,
   setStatus,
   mountOutline,
+  rememberPlace,
+  textPlace,
   showPassage
 } = require('./core.cjs');
 const { mountPreview } = require('./preview.cjs');
 const syntax = require('./syntax.cjs');
 const { outlineEntries } = require('./outline.cjs');
 
-function mount(host, file, initial) {
+async function mount(host, file, initial) {
   const writable = !!initial.etag && !initial.mixed;
   const listeners = [];
   const editor = new EditorView({
@@ -47,16 +49,13 @@ function mount(host, file, initial) {
     const name = document.querySelector('#filename').textContent;
     showPassage(editor.state, outlineEntries(editor.state), name, session.dirty);
   };
+  await rememberPlace(host.place, textPlace(session));
   findButton.disabled = false;
-  setStatus(
-    writable
-      ? 'Ready'
-      : initial.etag
-        ? 'Read only · mixed or unsupported line endings'
-        : 'Read only · no versioned write grant',
-    !writable
+  session.finishOpen(
+    !initial.etag
+      ? 'Read only · no versioned write grant'
+      : initial.mixed && 'Read only · mixed or unsupported line endings'
   );
-  editor.focus();
 }
 
 function start() {
@@ -65,7 +64,7 @@ function start() {
     document.title = name + ' · Web Page Editor';
     setStatus('Reading…');
     try {
-      mount(host, file, await file.read());
+      await mount(host, file, await file.read());
     } catch (error) {
       console.error(error);
       setStatus('Unable to open this document.', true);

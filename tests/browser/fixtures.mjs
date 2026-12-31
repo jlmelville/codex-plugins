@@ -32,6 +32,16 @@ export function fixture(t, ext) {
   );
   return { path, original };
 }
+export function longArticle(ext, original) {
+  const lines = Array.from({ length: 110 }, (_, i) => 'Paragraph ' + i + ' about distances.');
+  if (ext === 'html')
+    return '<main>\n' + lines.map((p) => '<p>' + p + '</p>').join('\n') + '\n</main>';
+  if (ext === 'Rmd') return lines.join('\n\n');
+  const book = JSON.parse(original);
+  book.cells.at(-1).source = lines.join('\n\n');
+  return JSON.stringify(book);
+}
+
 export async function accessibility(ui) {
   await ui.evaluate(axe.source);
   const issues = await ui.evaluate(async () => {

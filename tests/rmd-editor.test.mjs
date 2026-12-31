@@ -10,15 +10,15 @@ import { Script } from 'node:vm';
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const catalog = json('.agents/plugins/marketplace.json');
 const entry = catalog.plugins.find((plugin) => plugin.name === 'rmd-editor');
-const root = entry.source.path;
-const manifest = json(resolve(root, '.codex-plugin/plugin.json'));
-const server = json(resolve(root, manifest.mcpServers)).mcpServers[entry.name];
+const root = resolve(entry.source.path);
+const manifest = json(resolve(root, 'plugin.json'));
+const server = json(resolve(root, 'mcp.json')).mcpServers[entry.name];
 
 // Exercise the command Codex will launch, including the platform and Node flags.
 function request(method, params = {}) {
   const result = spawnSync(server.command, server.args, {
-    cwd: resolve(root, server.cwd),
-    env: { ...process.env, ...server.env },
+    cwd: root,
+    env: { ...process.env, ...server.env, PLUGIN_ROOT: root, PLUGIN_DATA: '' },
     input: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) + '\n',
     encoding: 'utf8',
     timeout: 5000,
@@ -38,6 +38,7 @@ test('the marketplace starts the editor and serves the file entrypoint', () => {
   assert.deepEqual(serverInfo, { name: entry.name, version: manifest.version });
   const { tools } = request('tools/list');
   const open = tools.find((candidate) => candidate.name === 'open_rmd');
+  assert.equal(open.title, 'R Markdown Editor');
   assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'file', extensions: ['.rmd'] }]);
   const uri = open._meta.ui.resourceUri;
   const [page] = request('resources/read', { uri }).contents;
@@ -124,10 +125,12 @@ test('an open editor finds the new preview script after Codex replaces its direc
   writeFileSync(script, '<html>original</html>');
   cpSync(new URL('./preview-probe.mjs', import.meta.url), resolve(install, 'probe.mjs'));
   const child = spawn(server.command, server.args, {
-    cwd: resolve(install, server.cwd),
+    cwd: install,
     env: {
       ...process.env,
       ...server.env,
+      PLUGIN_ROOT: install,
+      PLUGIN_DATA: '',
       NODE_OPTIONS: '--allow-fs-read=./probe.mjs --import=./probe.mjs'
     },
     timeout: 15000

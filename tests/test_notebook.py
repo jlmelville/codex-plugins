@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / ".agents/plugins/marketplace.json").read_bytes())
 ENTRY = next(p for p in CATALOG["plugins"] if p["name"] == "notebook-editor")
 PLUGIN = ROOT / ENTRY["source"]["path"]
-MANIFEST = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_bytes())
-SERVER = json.loads((PLUGIN / MANIFEST["mcpServers"]).read_bytes())["mcpServers"][ENTRY["name"]]
-COMMAND = [SERVER["command"], *SERVER["args"]]
+MANIFEST = json.loads((PLUGIN / "plugin.json").read_bytes())
+SERVER = json.loads((PLUGIN / "mcp.json").read_bytes())["mcpServers"][ENTRY["name"]]
+COMMAND = [SERVER["command"], *SERVER.get("args", [])]
 if os.environ.get("CI_NETNS") == "1":
     COMMAND = ["/usr/bin/python3", "-I", "-B", "-S", str(ROOT / "tests/ci_netns.py"), ENTRY["name"]]
 FIXTURE = r"""{
@@ -107,7 +107,8 @@ class TestNotebook(unittest.TestCase):
         shutil.copytree(PLUGIN, self.install)
         self.process = subprocess.Popen(
             COMMAND,
-            cwd=self.install / SERVER["cwd"],
+            cwd=self.install,
+            env={**os.environ, "PLUGIN_ROOT": str(self.install), "PLUGIN_DATA": ""},
             text=True,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -154,6 +155,7 @@ class TestNotebook(unittest.TestCase):
         tools = self.rpc("tools/list", {})["tools"]
         for tool in tools:
             self.assertEqual(tool["_meta"]["ui"]["visibility"], ["app"])
+        self.assertEqual(tools[0]["title"], "Notebook Editor")
         self.assertEqual(tools[0]["_meta"]["openai/ui"]["entrypoints"][0]["extensions"], [".ipynb"])
         html = self.rpc("resources/read", {"uri": tools[0]["_meta"]["ui"]["resourceUri"]})[
             "contents"

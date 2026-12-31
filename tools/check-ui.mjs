@@ -20,6 +20,7 @@ for (const [target, name] of [
   ['notebook-editor', 'locations.js'],
   ['notebook-editor', 'panes.js'],
   ['notebook-editor', 'panes.css'],
+  ['notebook-editor', 'place.js'],
   ['notebook-editor', 'review.js'],
   ['web-editor/shared', 'disk.js'],
   ['web-editor/shared', 'changes.js'],
@@ -29,6 +30,8 @@ for (const [target, name] of [
   ['web-editor/shared', 'outline.js'],
   ['web-editor/shared', 'panes.js'],
   ['web-editor/shared', 'panes.css'],
+  ['web-editor/shared', 'place.js'],
+  ['web-editor/shared', 'place.mjs'],
   ['web-editor/shared', 'replace.js'],
   ['web-editor/shared', 'review.js']
 ]) {
@@ -161,7 +164,12 @@ async function checkModules(dir) {
       rules: { 'local/edges': 'error', complexity: ['warn', 0] }
     }
   });
-  const results = await audit.lintFiles([dir + '/ui', dir + '/server', dir + '/protocol.cjs']);
+  const results = await audit.lintFiles([
+    dir + '/ui',
+    dir + '/server',
+    dir + '/shared/place.mjs',
+    dir + '/protocol.cjs'
+  ]);
   if (process.argv.includes('--metrics')) {
     printScores(
       dir,

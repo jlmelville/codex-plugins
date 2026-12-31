@@ -31,7 +31,7 @@ function connectHost(name, open, report) {
     } else if (msg.method === 'ui/notifications/tool-input' && !selected) {
       selected = open(msg.params?.arguments?.file);
     } else if (msg.method === 'ui/resource-teardown') {
-      send({ id: msg.id, result: {} });
+      Promise.resolve(flushPlace()).finally(() => send({ id: msg.id, result: {} }));
     }
   }
   request('ui/initialize', {

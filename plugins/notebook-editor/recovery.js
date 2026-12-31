@@ -87,8 +87,6 @@ class NotebookFile {
   opened(data) {
     this.data = data;
     this.layout = notebookLayout(data.cells);
-    this.update();
-    $('#status').textContent = writable ? 'Ready' : 'Read only';
   }
 
   resolved() {
@@ -173,6 +171,7 @@ class NotebookFile {
       $('#review').disabled = false;
       transferring = '';
       this.update();
+      placeChanged();
     }
   }
 
@@ -258,6 +257,7 @@ class NotebookFile {
     } finally {
       transferring = '';
       this.update();
+      placeChanged();
     }
   }
 }

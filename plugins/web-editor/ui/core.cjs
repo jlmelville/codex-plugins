@@ -16,7 +16,12 @@ const findButton = document.querySelector('#find');
 /* shared locations */
 /* shared outline */
 /* shared panes */
+/* shared place */
 module.exports = {
+  rememberPlace,
+  textPlace,
+  previewReady,
+  flushPlace,
   review,
   finder,
   findButton,

@@ -1,7 +1,7 @@
 const { project } = require('./projection.cjs');
 const { resources } = require('./resources.cjs');
 const { navigation } = require('./navigation.cjs');
-const { mountPanes } = require('./core.cjs');
+const { mountPanes, previewReady } = require('./core.cjs');
 
 const frameShell = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
@@ -86,6 +86,10 @@ function mountPreview(editor, host) {
       const missing = await loader.hydrate(projection);
       if (id !== gen || state.doc !== editor.state.doc) return;
       display(page, projection.doc);
+      // Embedded fonts can reflow the whole archive on its first paint.
+      await page.fonts.ready;
+      if (id !== gen || state.doc !== editor.state.doc) return;
+      previewReady(page.scrollingElement);
       nav.bind(state.doc, projection.runs);
       showMissing(details, missing);
       message(missing.size ? 'Static · scripts off' : 'Live · scripts off');

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "notebook-editor",
+  "version": "0.6.0",
+  "description": "Edit and review Markdown, move or copy cells and insert new prose. Preview math, stored plots and tables without running notebook code.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Notebook Editor",
+        "shortDescription": "Edit prose and arrange cells beside saved plots and tables.",
+        "category": "Productivity"
+      }
+    }
+  }
+}

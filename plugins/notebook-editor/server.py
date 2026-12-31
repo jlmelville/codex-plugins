@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import errno
 import hashlib
 import json
 import os
@@ -17,10 +18,10 @@ from pathlib import Path
 from threading import Timer
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST = json.loads((ROOT / ".codex-plugin/plugin.json").read_bytes())
+MANIFEST = json.loads((ROOT / "plugin.json").read_bytes())
 VIEW = {
     "uri": "ui://notebook-editor/markdown.html",
-    "name": MANIFEST["interface"]["displayName"],
+    "name": MANIFEST["extensions"]["com.openai"]["interface"]["displayName"],
     "mimeType": "text/html;profile=mcp-app",
 }
 DECODER = json.JSONDecoder()
@@ -337,13 +338,13 @@ def arrange(raw, order):
     return (text[:first] + separator.join(parts) + text[last:]).encode("utf-8"), ids
 
 
-def snapshot(path):
+def snapshot(path, *, limit=-1):
     # Reject links, special files and multiply linked targets. Never truncate a file.
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
         info = os.fstat(f.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise Problem("Open a regular notebook file directly.")
-        return f.read(), info
+        return f.read(limit), info
 
 
 def version(raw):
@@ -680,16 +681,16 @@ def preview(path, revision, sources, include_outputs):
     return result
 
 
-def schema(properties):
+def schema(properties, required=None):
     return {
         "type": "object",
         "properties": properties,
-        "required": list(properties),
+        "required": list(properties) if required is None else required,
         "additionalProperties": False,
     }
 
 
-def tool(name, title, inputs, entry=False):
+def tool(name, title, inputs, entry=False, *, required=None):
     meta = {"ui": {"visibility": ["app"]}}
     if entry:
         meta["ui"]["resourceUri"] = VIEW["uri"]
@@ -698,9 +699,88 @@ def tool(name, title, inputs, entry=False):
         "name": name,
         "title": title,
         "description": title,
-        "inputSchema": schema(inputs),
+        "inputSchema": schema(inputs, required),
         "_meta": meta,
     }
+
+
+# Store only bounded coordinates, numeric fingerprints and flags. The caller
+# cannot choose the storage key or provide notebook prose, cell IDs or paths.
+PERCENT = {"type": "integer", "minimum": 25, "maximum": 75}
+FLAG = {"type": "boolean"}
+NUMBER = {"type": "integer", "minimum": 0, "maximum": 0xFFFFFFFF}
+FIELDS = "revision anchor head source preview cell identity offset top".split()
+PLACE_RECORDS = {
+    "preferences": schema({"width": PERCENT, "height": PERCENT, "follow": FLAG, "code": FLAG}),
+    "position": schema(dict.fromkeys(FIELDS, NUMBER), ["revision"]),
+}
+
+
+def valid_record(key, record):
+    rule = PLACE_RECORDS.get(key)
+    if not rule or not isinstance(record, dict) or not all(k in record for k in rule["required"]):
+        return False
+    for name, value in record.items():
+        field_rule = rule["properties"].get(name)
+        if field_rule is FLAG:
+            if not isinstance(value, bool):
+                return False
+        elif (
+            not field_rule
+            or type(value) is not int
+            or not field_rule["minimum"] <= value <= field_rule["maximum"]
+        ):
+            return False
+    return True
+
+
+def read_record(path):
+    try:
+        raw, info = snapshot(path, limit=512)
+        if info.st_size == len(raw):
+            return json.loads(raw)
+    except OSError as error:
+        if error.errno not in (errno.ENOENT, errno.ELOOP):
+            raise
+    except (Problem, ValueError):
+        return None
+
+
+def write_record(path, record):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        name = Path(tmp.name)
+        try:
+            tmp.write(json.dumps(record).encode())
+            tmp.flush()
+            os.replace(name, path)
+        finally:
+            name.unlink(missing_ok=True)
+
+
+def notebook_place(selected, args):
+    root = Path(os.path.normpath(os.environ.get("PLUGIN_DATA", "")))
+    if not root.is_absolute() or not root.name or not stat.S_ISDIR(root.lstat().st_mode):
+        raise Problem("Editor position unavailable.")
+    files = {
+        "preferences": root / "preferences-v1.json",
+        "position": root / f"position-v1-{version(selected.encode())}.json",
+    }
+    if args == {}:
+        return {
+            key: record
+            for key, path in files.items()
+            if valid_record(key, record := read_record(path))
+        }
+    if not isinstance(args, dict):
+        raise Problem("Invalid editor position.")
+    if len(args) == 1 and args.get("clear") is True:
+        files["position"].unlink(missing_ok=True)
+        return {}
+    if not all(valid_record(key, value) for key, value in args.items()):
+        raise Problem("Invalid editor position.")
+    for key, value in args.items():
+        write_record(files[key], value)
+    return {}
 
 
 STRING = {"type": "string"}
@@ -733,6 +813,12 @@ TOOLS = [
         True,
     ),
     tool("read_notebook_cells", "Read sources from this notebook without running code", {}),
+    tool(
+        "notebook_place",
+        "Remember layout and reading position for the selected notebook locally.",
+        {**PLACE_RECORDS, "clear": {"type": "boolean", "const": True}},
+        required=[],
+    ),
     tool(
         "review_notebook",
         "Compare Markdown cells with their local Git versions",
@@ -767,7 +853,7 @@ TOOLS = [
 
 def call(params):
     name = params.get("name")
-    if name != "read_preview_part":
+    if name not in ("read_preview_part", "notebook_place"):
         transfer.clear()
     args = params.get("arguments", {})
     if name == "open_notebook":
@@ -787,7 +873,9 @@ def call(params):
     ):
         raise Problem("Open a local .ipynb file in Codex.")
     path = Path(selected)
-    if name == "read_notebook_cells" and args == {}:
+    if name == "notebook_place":
+        data = notebook_place(selected, args)
+    elif name == "read_notebook_cells" and args == {}:
         raw, info = snapshot(path)
         _, book = validate(raw)
         metadata = book.get("metadata", {})

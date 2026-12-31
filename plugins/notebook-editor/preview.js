@@ -244,6 +244,7 @@ function mountPreview(reveal, call) {
     insertOutputs(session);
     if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - before;
     else if (!following()) pane.scrollTop = session.previousTop;
+    previewReady(pane);
   }
 
   function orderedOutputs(outputs) {

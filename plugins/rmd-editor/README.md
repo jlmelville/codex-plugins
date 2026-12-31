@@ -41,6 +41,9 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 - **Hide preview** restores the full editor and stops triggering renders.
   A render already in progress can finish.
 
+[Remember my place](../../README.md#remember-my-place) restores positions and
+layout on reopening a saved document. Save your edits before closing.
+
 ## Syntax highlighting
 
 The source and **Rewrite** highlight Markdown, YAML front matter, R chunks,
@@ -213,7 +216,8 @@ CSS and the adjacent `figures/` folder. Standalone Quarto executes R in the
 original source directory. For pkgdown the editor also copies package
 metadata, help files and site assets. Chunks run in the temporary article
 directory. Other articles, arbitrary project files and newly edited package
-code are outside this preview. The limits are 90 seconds and 16 MiB for the encoded response.
+code are outside this preview. The helper limits rendering to 90 seconds
+and the encoded response to 16 MiB. A host may stop waiting sooner.
 No preview server needs to stay running.
 
 For articles that use a package under development, the renderer looks in
@@ -233,7 +237,7 @@ Quit the app completely and reopen it after changing plugins.
 `codex plugin add`, check that the server can start.
 
 ```sh
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | /bin/sh ./start.sh
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' | ./start.sh
 ```
 
 Look for a reply containing `"result":{}`. Node may also print a warning
@@ -273,11 +277,12 @@ Both use local R. The article path uses the installed
 pkgdown (tested with 2.2.1), its existing xml2 and knitr
 dependencies, and Pandoc. These installations can change independently.
 
-- `.codex-plugin/plugin.json` registers the plugin. `.mcp.json` runs
-  `start.sh`, which selects Node and grants it read access to the plugin
-  manifest, `server.mjs`, `renderer.mjs` and the local editor files. Node needs permission to
-  start Git and the renderers. Its
-  file permissions do not extend to those child processes.
+- `plugin.json` registers the plugin. `mcp.json` runs `./start.sh`, which
+  selects Node and grants it read access to the plugin manifest, server,
+  renderer and local editor files. When Codex supplies the plugin's data
+  directory, Node also gets read and write access there. Node needs permission
+  to start Git and the renderers. Its file permissions do not extend to
+  those child processes.
 - `server.mjs` provides the editor and app-only review and preview actions
   over stdio. Review takes no arguments. Preview takes the expected saved
   text for comparison only. Desktop supplies the current

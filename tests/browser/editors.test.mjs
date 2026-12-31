@@ -263,19 +263,40 @@ test('typing during a real reread keeps the whole draft and the old write condit
   assert.deepEqual(requests, []);
 });
 
-async function holdReply(page, methodToHold) {
+async function holdReply(page, methodToHold, toolToHold) {
   // Hold only delivery. The file read, version and conditional writes are real.
-  await page.evaluate((target) => {
-    const relay = window.relay;
-    window.relay = async (method, params) => {
-      const result = await relay(method, params);
-      if (method === target) {
-        window.relay = relay;
-        await new Promise((resolve) => (window.deliver = resolve));
-      }
-      return result;
-    };
-  }, methodToHold);
+  await page.evaluate(
+    ([target, tool]) => {
+      const relay = window.relay;
+      window.relay = async (method, params) => {
+        const result = await relay(method, params);
+        if (method === target && (!tool || params.name === tool)) {
+          window.relay = relay;
+          await new Promise((resolve) => (window.deliver = resolve));
+        }
+        return result;
+      };
+    },
+    [methodToHold, toolToHold]
+  );
+}
+
+for (const format of ['rmd', 'html']) {
+  test(format + ' keeps the unsaved warning when a position arrives after typing', async (t) => {
+    const { page, ui, path } = await trial(t, { format });
+    const original = read(path);
+    await holdReply(page, 'tools/call', format === 'rmd' ? 'rmd_place' : 'web_place');
+    await ui.evaluate(() => location.reload());
+    await page.waitForFunction(() => window.deliver);
+    const source = ui.locator('#source .cm-content');
+    await source.focus();
+    await page.keyboard.insertText('New draft');
+    await ui.getByText('Unsaved', { exact: true }).waitFor();
+    await page.evaluate(() => window.deliver());
+    await ui.locator('#find:enabled').waitFor();
+    assert.equal(await ui.locator('#status').innerText(), 'Unsaved');
+    assert.equal(read(path), original);
+  });
 }
 
 async function countSavesAndPreviews(page) {
@@ -612,7 +633,7 @@ test('notebook reload keeps late typing and confirms all-disk choices before mar
   assert.equal(await ui.locator('#remaining').innerText(), '1 left');
   await button('Review').click();
   await notebookExternalEdit(page, 2);
-  await holdReply(page, 'tools/call');
+  await holdReply(page, 'tools/call', 'read_notebook_cells');
   await button('Reload & review').click();
   await page.waitForFunction(() => window.deliver);
   await replacePhrase(page, ui, 'winds around', 'turns around');

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "web-editor",
+  "version": "0.5.0",
+  "description": "Edit local HTML, review replacements and rewrite changes inline beside a styled preview. Page scripts stay off.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Web Page Editor",
+        "shortDescription": "Edit and review HTML beside a live, static preview.",
+        "category": "Productivity"
+      }
+    }
+  }
+}

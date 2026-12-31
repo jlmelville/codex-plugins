@@ -2,17 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { open } from './desktop.mjs';
-import { browserPage, fixture, read, replacePhrase } from './fixtures.mjs';
-
-function article(ext, original) {
-  const lines = Array.from({ length: 90 }, (_, i) => 'Paragraph ' + i + ' about distances.');
-  if (ext === 'html')
-    return '<main>\n' + lines.map((p) => '<p>' + p + '</p>').join('\n') + '\n</main>';
-  if (ext === 'Rmd') return lines.join('\n\n');
-  const book = JSON.parse(original);
-  book.cells.at(-1).source = lines.join('\n\n');
-  return JSON.stringify(book);
-}
+import { browserPage, fixture, longArticle, read, replacePhrase } from './fixtures.mjs';
 
 async function checkSplit(page, ui, divider) {
   const share = () =>
@@ -58,7 +48,7 @@ for (const [ext, name] of [
     name + ' resizes around Outline and keeps a live preview in place until Follow resumes',
     async (t) => {
       const { path, original } = fixture(t, ext);
-      const input = article(ext, original);
+      const input = longArticle(ext, original);
       writeFileSync(path, input);
       const { page, errors, requests } = await browserPage(t);
       const ui = await open(t, page, name, path, { quarto: false });

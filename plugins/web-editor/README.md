@@ -6,6 +6,9 @@ unsaved edits. Only **Save** writes the file.
 
 ![HTML source and the rendered spiral diagram in Web Page Editor](../../examples/web-editor.png)
 
+[Remember my place](../../README.md#remember-my-place) restores positions and
+layout on reopening a saved document. Save your edits before closing.
+
 ## Open a page
 
 [Install the editor](../../README.md#install) and try

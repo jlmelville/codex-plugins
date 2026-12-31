@@ -4,28 +4,31 @@ import { strict as assert } from 'node:assert';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, writeFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 
-function launcher(name) {
+function launcher(name, dataDir) {
   const { plugins } = JSON.parse(readFileSync('.agents/plugins/marketplace.json'));
   const root = resolve(plugins.find((p) => p.name === name).source.path);
-  const server = JSON.parse(readFileSync(resolve(root, '.mcp.json'))).mcpServers[name];
+  const server = JSON.parse(readFileSync(resolve(root, 'mcp.json'))).mcpServers[name];
+  assert.equal(server.type, 'stdio');
   let { command, args } = server;
+  // The CI namespace wrapper below bypasses the portable launcher.
+  accessSync(resolve(root, command), constants.X_OK);
   if (process.env.CI_NETNS === '1' && ['notebook-editor', 'web-editor'].includes(name)) {
     command = '/usr/bin/python3';
     args = ['-I', '-B', '-S', resolve('tests/ci_netns.py'), name];
   }
   return spawn(command, args, {
-    cwd: resolve(root, server.cwd),
-    env: { ...process.env, ...server.env },
+    cwd: root,
+    env: { ...process.env, ...server.env, PLUGIN_ROOT: root, PLUGIN_DATA: dataDir ?? '' },
     stdio: ['pipe', 'pipe', 'inherit']
   });
 }
 
-export async function startServer(t, name, path) {
-  const child = launcher(name);
+export async function startServer(t, name, path, dataDir) {
+  const child = launcher(name, dataDir);
   const messages = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   t.after(async () => {
     if (child.exitCode !== null) return;
@@ -104,7 +107,7 @@ function renderFixture(path, expected) {
 // inside preview frames and survive navigation away from the editor.
 export async function open(t, page, name, path, options = {}) {
   const { host, quarto = process.env.TEST_QUARTO === '1' } = options;
-  const plugin = await startServer(t, name, path);
+  const plugin = await startServer(t, name, path, options.dataDir);
   const file = { name: basename(path), resourceUri: 'desktop://selected' };
   await page.exposeBinding('relay', async ({ frame }, method, params) => {
     assert.ok(frame === page.mainFrame() && frame.url() === (host?.url ?? 'about:blank'));

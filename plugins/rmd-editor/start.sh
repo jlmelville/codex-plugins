@@ -10,7 +10,19 @@ case "$(uname -s)" in
     ;;
 esac
 
-# One private asset snapshot per server. Keep Node's filesystem grants unchanged.
+# Only grant access to the data directory supplied by the plugin host.
+# Resolve it first and reject root or Node permission wildcards.
+set --
+case ${PLUGIN_DATA:-} in
+  /*) PLUGIN_DATA=$(cd -P "$PLUGIN_DATA" 2>/dev/null && pwd -P) || PLUGIN_DATA= ;;
+  *) PLUGIN_DATA= ;;
+esac
+case $PLUGIN_DATA in
+  '' | / | // | *'*'*) unset PLUGIN_DATA ;;
+  *) set -- "--allow-fs-read=$PLUGIN_DATA" "--allow-fs-write=$PLUGIN_DATA" ;;
+esac
+
+# One private asset snapshot per server.
 RMD_THEME_CACHE=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/rmd-theme.XXXXXXXX") || RMD_THEME_CACHE=
 export RMD_THEME_CACHE
 trap 'if [ -n "$RMD_THEME_CACHE" ]; then /bin/rm -rf "$RMD_THEME_CACHE"; fi' EXIT
@@ -18,11 +30,12 @@ trap 'if [ -n "$RMD_THEME_CACHE" ]; then /bin/rm -rf "$RMD_THEME_CACHE"; fi' EXI
 # Save the MCP pipe before POSIX shells redirect background stdin to /dev/null.
 exec 3<&0
 # Before Node 24.2 the entry file also needs an explicit read grant.
-"$runtime" --permission --disable-sigusr1 --allow-child-process \
-  --allow-fs-read=./.codex-plugin/plugin.json \
+"$runtime" --permission --disable-sigusr1 --allow-child-process "$@" \
+  --allow-fs-read=./plugin.json \
   --allow-fs-read=./renderer.mjs --allow-fs-read=./server.mjs --allow-fs-read=./editor.html \
   --allow-fs-read=./editor.css --allow-fs-read=./app.js \
   --allow-fs-read=./panes.css --allow-fs-read=./panes.js \
+  --allow-fs-read=./place.js --allow-fs-read=./place.mjs \
   --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js --allow-fs-read=./draft.js \
   --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
   --allow-fs-read=./locations.js --allow-fs-read=./outline.js \

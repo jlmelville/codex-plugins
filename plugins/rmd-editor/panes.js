@@ -1,4 +1,5 @@
-// Keep the split in this tab. A narrow, stacked view has its own height ratio.
+// The narrow, stacked view has its own height ratio.
+let panePreferences;
 function mountPanes(resume) {
   const pair = document.querySelector('.panes');
   const divider = document.createElement('div');
@@ -25,6 +26,7 @@ function mountPanes(resume) {
     divider.setAttribute('aria-orientation', axis);
     divider.setAttribute('aria-valuenow', size);
     divider.setAttribute('aria-valuetext', size + '% source, ' + (100 - size) + '% preview');
+    if (value !== undefined) panePreferences.changed();
   }
   resize();
   stacked.addEventListener('change', () => resize());
@@ -43,12 +45,44 @@ function mountPanes(resume) {
     resize(sizes[event.key]);
   };
   bindDividerDrag(divider, pair, resize);
+  return bindPanePreferences(shares, resize, resume);
+}
 
+function bindPanePreferences(shares, resize, resume) {
   // Check the toggle at paint time too. A scroll may already be queued.
   const follow = document.querySelector('#follow');
   follow.onchange = () => {
+    panePreferences.changed();
     if (follow.checked) resume();
   };
+  const code = document.querySelector('#context');
+  // Cell selection temporarily reveals code without changing the preference.
+  let showCode = code?.checked ?? false;
+  panePreferences = {
+    changed() {},
+    restore(settings) {
+      shares.vertical = settings.width;
+      shares.horizontal = settings.height;
+      resize();
+      follow.checked = settings.follow;
+      if (code && !code.disabled && code.checked !== settings.code) {
+        code.checked = settings.code;
+        code.dispatchEvent(new Event('change'));
+      }
+    },
+    capture() {
+      return {
+        width: shares.vertical,
+        height: shares.horizontal,
+        follow: follow.checked,
+        code: showCode
+      };
+    }
+  };
+  code?.addEventListener('change', () => {
+    showCode = code.checked;
+    panePreferences.changed();
+  });
   return () => follow.checked;
 }
 

@@ -15,7 +15,7 @@ export const rules = {
 export default [
   // The desktop assembles these classic scripts into one lexical scope.
   // tools/check-ui.mjs lints that scope and maps errors back to each file.
-  { ignores: ['.venv/**', '**/vendor/**', 'plugins/*/*.js', 'plugins/web-editor/shared/**'] },
+  { ignores: ['.venv/**', '**/vendor/**', 'plugins/*/*.js', 'plugins/web-editor/shared/*.js'] },
   { rules },
   {
     files: ['**/*.mjs', '*.js', 'plugins/web-editor/protocol.cjs'],
@@ -34,6 +34,10 @@ export default [
         finder: 'readonly',
         mountOutline: 'readonly',
         mountPanes: 'readonly',
+        rememberPlace: 'readonly',
+        textPlace: 'readonly',
+        previewReady: 'readonly',
+        flushPlace: 'readonly',
         showPassage: 'readonly',
         review: 'readonly',
         selectedFile: 'readonly',

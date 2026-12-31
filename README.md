@@ -33,11 +33,33 @@ Unsaved drafts are labeled. Nothing is saved or sent.
 In all three editors, drag the divider between source and preview, or focus
 it and use the arrow keys. Double-click or press **Enter** to restore equal
 panes. In a narrow tab the panes stack and the divider adjusts their heights.
-The tab remembers the two layouts separately until you close or reload it.
+Each editor remembers the two layouts separately.
 
 To keep a plot or passage in view while you write elsewhere, uncheck
 **Follow**. You can still scroll the preview by hand and it continues to
 update as usual. Check **Follow** to return to the current source position.
+
+## Remember my place
+
+Reopen a file at the same path to resume reading. Each editor remembers
+its divider sizes and **Follow** setting across documents. Notebook Editor
+also remembers **Show code**. The selection and scroll position belong to
+the individual file. Click **Preview** when you want it. With **Follow** off,
+the preview returns to its own scroll position. A different window size can
+move text and plots. Reopening an R Markdown file never runs R.
+
+After a short pause the editor records your place in the saved version.
+**Save your writing before closing.** Unsaved drafts, cell arrangements,
+review checkpoints and undo history do not survive closing or reloading.
+If another writer changes the file, the editor tries to locate a unique
+matching source line or Markdown cell ID and drops the old selection.
+Choose **Outline → Forget place** to remove this file's saved position
+and stop recording it until you reopen the file. Layout preferences remain.
+
+These small local records contain numbers and switches. The helper uses a
+digest of the selected path as the key and stores no document text, raw paths
+or outputs. Each installation has its own records. Codex may remove them on
+uninstall. If the host provides no storage, editing still works for the tab.
 
 ## Find and replace
 
@@ -137,8 +159,9 @@ no npm install, CDN or separate preview server.
 
 ## Install
 
-You need Git and a Codex CLI that supports `codex plugin`. Run the commands
-below in the same environment and Codex profile as the desktop app.
+You need Git. Both the Codex CLI and desktop app must support
+[portable plugins](https://developers.openai.com/plugins/build/plugins#plugin-structure).
+Run the commands below in the same environment and Codex profile as the desktop app.
 
 - **macOS** — Notebook Editor uses `/usr/bin/python3`. R Markdown Editor
   and Web Page Editor use Node bundled with `/Applications/ChatGPT.app`.
@@ -306,6 +329,12 @@ After a manual update or removal, save any open drafts and restart the app.
 Edit the [plugin sources](plugins/) in a checkout. Installed editors have no
 npm install step. The following tools are for contributors only.
 
+Each plugin declares its version and display name in `plugin.json`. Its
+`mcp.json` starts the executable `./start.sh` in the installed plugin directory.
+Keep the executable bit when copying a plugin. Codex supplies a separate
+[`PLUGIN_DATA` directory](https://agent-plugins.org/specification#91-subprocess-environment)
+for state that survives version updates.
+
 Use Node 24.8 or newer, npm 11, Python 3 with venv, ShellCheck, shfmt, Chrome
 and a Pandoc executable on the PATH. The launcher also needs the [platform prerequisites](#install).
 The standalone R Markdown runtime is still checked on Node 24.0.0.
@@ -352,6 +381,12 @@ change into the editor. Now edit a word and add another external edit before
 saving. Choose **Save & Preview**, then **Reload & review**. Keep your word,
 use the new paragraph from disk and choose **Save & Preview** again. Both
 edits should appear in the preview.
+
+In all three standalone trials, adjust the split, pause **Follow**, scroll
+both panes and select some saved text. Pause briefly and refresh the browser.
+The selection should return. Choose **Preview** to see the restored split
+and preview position. Trial preferences and locations use a disposable
+directory and disappear when you close the trial.
 
 Refreshing the browser tab discards unsaved edits and the checkpoint.
 Closing the tab deletes the copy, including saved edits. Run the command again

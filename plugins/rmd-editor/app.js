@@ -69,11 +69,16 @@
       );
       outline = mountOutline(editor, rmdSyntax.outlineEntries);
       search = finder.single(editor);
-      findButton.disabled = preview.disabled = false;
-      if (saved.mixed) return setStatus('Read only · mixed or unsupported line endings', true);
-      if (!writable) return setStatus('Read only · Codex did not grant a versioned write.', true);
-      setStatus('Ready');
-      editor.focus();
+      await rememberPlace(
+        (args) => request('tools/call', { name: 'rmd_place', arguments: args }),
+        textPlace(session)
+      );
+      findButton.disabled = false;
+      session.finishOpen(
+        saved.mixed
+          ? 'Read only · mixed or unsupported line endings'
+          : !writable && 'Read only · Codex did not grant a versioned write.'
+      );
     } catch {
       setStatus('Could not read this file from Codex.', true);
     }
@@ -330,6 +335,7 @@
       );
       page.addEventListener('dblclick', (event) => editWord(page, event));
       page.scrollingElement?.scrollTo({ top, behavior: 'instant' });
+      previewReady(page.scrollingElement);
       if (follow) scheduleFollow(useCaret);
     };
     draft = null;

@@ -46,6 +46,9 @@ Save writes all edited Markdown cells. Unsaved changes live only in the
 open tab. A [replacement across cells](../../README.md#find-and-replace)
 can be undone as a single edit.
 
+[Remember my place](../../README.md#remember-my-place) restores positions and
+layout on reopening a saved document. Save your edits before closing.
+
 ## Arrange whole cells
 
 Hover over a cell to see buttons on its lower edge. Click its number

@@ -1,5 +1,7 @@
 import { once } from 'node:events';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { open, startServer } from './desktop.mjs';
 import { browserPage, fixture } from './fixtures.mjs';
 
@@ -109,7 +111,9 @@ export async function trial(t, { visible = true, format = 'rmd' } = {}) {
   });
   // Interactive R Markdown trials always use Quarto. Headless trials follow TEST_QUARTO.
   const options = visible ? { host, quarto: true } : { host };
-  const ui = await open(t, page, example.name, path, options);
+  const dataDir = mkdtempSync(join(tmpdir(), 'trial-place-'));
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const ui = await open(t, page, example.name, path, { ...options, dataDir });
   return { page, ui, path, requests, errors };
 }
 
