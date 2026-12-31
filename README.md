@@ -28,6 +28,17 @@ With no selection you get the current line. Notebook references use line
 numbers within the Markdown cell and include its number and ID when available.
 Unsaved drafts are labeled. Nothing is saved or sent.
 
+## Resize and pause preview scrolling
+
+In all three editors, drag the divider between source and preview, or focus
+it and use the arrow keys. Double-click or press **Enter** to restore equal
+panes. In a narrow tab the panes stack and the divider adjusts their heights.
+The tab remembers the two layouts separately until you close or reload it.
+
+To keep a plot or passage in view while you write elsewhere, uncheck
+**Follow**. You can still scroll the preview by hand and it continues to
+update as usual. Check **Follow** to return to the current source position.
+
 ## Find and replace
 
 Open **Find** to search the current draft, including folded text. Use

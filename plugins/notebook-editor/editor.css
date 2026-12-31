@@ -138,12 +138,6 @@ label {
 input {
   accent-color: var(--accent);
 }
-#workspace {
-  --outline-max-height: min(27vh, 180px);
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
 main,
 #pane {
   flex: 1 1 0;
@@ -169,9 +163,11 @@ main {
 }
 #pane {
   padding: 0 22px 30vh;
-  border-left: 1px solid var(--line);
   background: Canvas;
   color: var(--ink);
+}
+body:has(#follow:not(:checked)) #pane {
+  overflow-anchor: auto;
 }
 #previewError {
   position: sticky;
@@ -512,12 +508,7 @@ pre {
   .split .cm-editor .cm-scroller {
     font-size: 13px;
   }
-  #workspace {
-    flex-direction: column;
-  }
   #pane {
-    border-left: none;
-    border-top: 2px solid var(--line);
     padding-bottom: 15vh;
   }
   .split main {
@@ -1141,29 +1132,6 @@ body:not(.show-structure) .new-cell {
 #destinations [aria-selected='true'] {
   background: var(--tint);
   box-shadow: inset 3px 0 var(--accent);
-}
-@media (min-width: 621px) and (max-width: 960px) {
-  .split #workspace:has(:is(#locations, #changeList):not([hidden])) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: fit-content(var(--outline-max-height)) minmax(0, 1fr);
-  }
-  .split :is(#locations, #changeList) {
-    grid-column: 1/-1;
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-}
-@media (max-width: 620px) {
-  :is(#locations, #changeList) {
-    flex: 0 1 auto;
-    max-height: var(--outline-max-height);
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .outline-search {
-    padding-top: 6px;
-  }
 }
 
 #organizer {

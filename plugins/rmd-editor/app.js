@@ -130,6 +130,7 @@
 
   const preview = document.querySelector('#preview');
   const pane = document.querySelector('#pane');
+  const following = mountPanes(() => scheduleFollow());
   const frame = pane.querySelector('iframe');
   const progress = document.querySelector('#progress');
   const refresh = document.querySelector('#refresh');
@@ -261,20 +262,20 @@
   function changesOnly() {
     return !reviewBar.hidden && compact.checked;
   }
-  function isPreviewVisible() {
-    return !paused && !pane.hidden && !frame.hidden;
+  function canFollow() {
+    return following() && !paused && !pane.hidden && !frame.hidden;
   }
   function followSource() {
     pendingScroll = 0;
     const page = frame.contentDocument;
-    if (!isPreviewVisible() || !page?.scrollingElement) return;
+    if (!canFollow() || !page?.scrollingElement) return;
     if (previewJump === editor.state.selection.main.head) return;
     landmarks ??= landmarksFor(page, editor);
     scrollPreview(editor, page.scrollingElement, landmarks.points, useCaret, changesOnly());
   }
 
   function scheduleFollow(caret = false) {
-    if (!isPreviewVisible()) return;
+    if (!canFollow()) return;
     useCaret = caret;
     pendingScroll ||= requestAnimationFrame(followSource);
   }

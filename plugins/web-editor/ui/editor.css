@@ -109,13 +109,8 @@ kbd {
   font-size: 12px;
   margin-left: 6px;
 }
-main {
-  --outline-max-height: min(27vh, 180px);
-  display: flex;
-  min-height: 0;
-  flex: 1;
-}
 section {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -566,9 +561,6 @@ body:has(#rewrite[open]) .cm-chunkButtons {
   background: var(--accent);
   color: Canvas;
 }
-#pane {
-  border-left: 1px solid var(--line);
-}
 .bar {
   padding: 6px 12px;
   display: flex;
@@ -656,16 +648,6 @@ iframe {
   }
 }
 @media (max-width: 600px) {
-  main {
-    flex-direction: column;
-  }
-  #pane {
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
-  main section {
-    min-height: 0;
-  }
   #source .cm-scroller {
     font-size: 13px;
   }
@@ -751,35 +733,4 @@ iframe {
 #destinations small {
   display: block;
   font-variant-numeric: tabular-nums;
-}
-
-@media (min-width: 621px) and (max-width: 960px) {
-  main:has(:is(#locations, #changeList):not([hidden])):has(#pane:not([hidden])) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: fit-content(var(--outline-max-height)) minmax(0, 1fr);
-  }
-  main:has(#pane:not([hidden])) :is(#locations, #changeList) {
-    grid-column: 1/-1;
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-}
-@media (max-width: 620px) {
-  main:has(:is(#locations, #changeList):not([hidden])) {
-    flex-direction: column;
-  }
-  main:has(:is(#locations, #changeList):not([hidden])) #pane {
-    border-left: none;
-    border-top: 1px solid var(--line);
-  }
-  :is(#locations, #changeList) {
-    flex: 0 1 auto;
-    max-height: var(--outline-max-height);
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-  .outline-search {
-    padding-top: 6px;
-  }
 }

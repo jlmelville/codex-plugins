@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 const local = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const { version } = JSON.parse(local('./.codex-plugin/plugin.json'));
 const html = local('./editor.html')
-  .replace(/\/\* ([a-z]+\.js|editor\.css) \*\//g, (_, file) => local(file))
+  .replace(/\/\* ([a-z]+\.js|editor\.css|panes\.css) \*\//g, (_, file) => local(file))
   .replace('{{version}}', version)
   .replace('/* vendor */', () => local('./vendor/codemirror.js'));
 // The desktop registry can refresh before an existing chat's server does.

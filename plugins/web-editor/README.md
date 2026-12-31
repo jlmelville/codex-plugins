@@ -25,6 +25,9 @@ to get a source tab with the viewer menu.
 - Choose **Preview**. Scroll the source or move the caret to follow it in
   the preview. Double-click a word in the preview to jump to its position
   in the source. Incomplete tags and HTML entities can make this approximate.
+- [Drag the divider](../../README.md#resize-and-pause-preview-scrolling)
+  to resize the panes. Uncheck **Follow** to keep one section in view
+  while editing elsewhere on the page.
 - Choose **Fit**, **Mobile**, **Tablet** or **Desktop** to check the layout
   at different widths. Choose **Refresh** to reload assets changed on disk.
 - Toggle **Outline** with the button or **F8**. Browse headings or type to

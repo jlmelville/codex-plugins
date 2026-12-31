@@ -18,6 +18,8 @@ for (const [target, name] of [
   ['notebook-editor', 'host.js'],
   ['notebook-editor', 'replace.js'],
   ['notebook-editor', 'locations.js'],
+  ['notebook-editor', 'panes.js'],
+  ['notebook-editor', 'panes.css'],
   ['notebook-editor', 'review.js'],
   ['web-editor/shared', 'disk.js'],
   ['web-editor/shared', 'changes.js'],
@@ -25,6 +27,8 @@ for (const [target, name] of [
   ['web-editor/shared', 'passages.js'],
   ['web-editor/shared', 'locations.js'],
   ['web-editor/shared', 'outline.js'],
+  ['web-editor/shared', 'panes.js'],
+  ['web-editor/shared', 'panes.css'],
   ['web-editor/shared', 'replace.js'],
   ['web-editor/shared', 'review.js']
 ]) {
@@ -63,7 +67,11 @@ function check(dir) {
     dir + ' unexpected inline JavaScript'
   );
   assert.equal(page.match(/<script\b/g)?.length, 1, dir + ' script count');
-  assert.match(page, /<style>\s*\/\* editor\.css \*\/\s*<\/style>/, dir + ' stylesheet');
+  assert.match(
+    page,
+    /<style>\s*\/\* editor\.css \*\/\s*\/\* panes\.css \*\/\s*<\/style>/,
+    dir + ' stylesheets'
+  );
   const files = [...template.matchAll(/\/\* ([a-z]+\.js) \*\//g)].map((m) => m[1]);
   assert.deepEqual(
     files.toSorted(),

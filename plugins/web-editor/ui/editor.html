@@ -10,6 +10,7 @@
     <title>Web Page Editor</title>
     <style>
       /* editor styles */
+      /* panes.css */
     </style>
   </head>
   <body>
@@ -230,7 +231,7 @@
         <button type="button" id="applyRewrite">Keep rewrite</button>
       </div>
     </dialog>
-    <main>
+    <main id="workspace">
       <aside id="changeList" aria-label="Review changes" hidden>
         <div class="filters" role="group" aria-label="Filter changes">
           <button type="button" data-kind="all">All</button>
@@ -266,35 +267,40 @@
         <!-- [html-validate-disable-next prefer-native-element -- Wrap long headings and keep focus in the filter.] -->
         <div id="destinations" role="listbox" aria-label="Headings and links"></div>
       </aside>
-      <section id="source" aria-label="HTML source"></section>
-      <section id="pane" aria-label="Preview" hidden>
-        <div class="bar">
-          <span id="progress" role="status">Static preview</span>
-          <label class="size"
-            ><span>Width</span
-            ><select id="width" aria-label="Preview width">
-              <option value="0">Fit</option>
-              <option value="390">Mobile · 390</option>
-              <option value="768">Tablet · 768</option>
-              <option value="1280">Desktop · 1280</option>
-            </select></label
-          >
-          <button type="button" id="refresh" title="Reload local styles, images and fonts">
-            Refresh
-          </button>
-        </div>
-        <details id="missingAssets" hidden>
-          <summary>Missing assets</summary>
-          <ul></ul>
-        </details>
-        <div id="viewport">
-          <iframe
-            title="Static web page"
-            sandbox="allow-same-origin"
-            referrerpolicy="no-referrer"
-          ></iframe>
-        </div>
-      </section>
+      <div class="panes">
+        <section id="source" aria-label="HTML source"></section>
+        <section id="pane" aria-label="Preview" hidden>
+          <div class="bar">
+            <span id="progress" role="status">Static preview</span>
+            <label class="follow" title="Scroll the preview with the source"
+              ><input type="checkbox" id="follow" checked /> Follow</label
+            >
+            <label class="size"
+              ><span>Width</span
+              ><select id="width" aria-label="Preview width">
+                <option value="0">Fit</option>
+                <option value="390">Mobile · 390</option>
+                <option value="768">Tablet · 768</option>
+                <option value="1280">Desktop · 1280</option>
+              </select></label
+            >
+            <button type="button" id="refresh" title="Reload local styles, images and fonts">
+              Refresh
+            </button>
+          </div>
+          <details id="missingAssets" hidden>
+            <summary>Missing assets</summary>
+            <ul></ul>
+          </details>
+          <div id="viewport">
+            <iframe
+              title="Static web page"
+              sandbox="allow-same-origin"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
+        </section>
+      </div>
     </main>
     <script>
       /* application */

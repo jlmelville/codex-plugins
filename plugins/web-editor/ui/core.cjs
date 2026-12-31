@@ -15,6 +15,7 @@ const findButton = document.querySelector('#find');
 /* shared disk */
 /* shared locations */
 /* shared outline */
+/* shared panes */
 module.exports = {
   review,
   finder,
@@ -25,5 +26,6 @@ module.exports = {
   reviewPanel,
   rewriteSlot,
   mountOutline,
+  mountPanes,
   showPassage
 };

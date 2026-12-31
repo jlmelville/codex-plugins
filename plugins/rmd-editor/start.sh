@@ -22,6 +22,7 @@ exec 3<&0
   --allow-fs-read=./.codex-plugin/plugin.json \
   --allow-fs-read=./renderer.mjs --allow-fs-read=./server.mjs --allow-fs-read=./editor.html \
   --allow-fs-read=./editor.css --allow-fs-read=./app.js \
+  --allow-fs-read=./panes.css --allow-fs-read=./panes.js \
   --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js --allow-fs-read=./draft.js \
   --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
   --allow-fs-read=./locations.js --allow-fs-read=./outline.js \

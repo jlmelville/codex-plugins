@@ -824,7 +824,7 @@ def page():
         return (ROOT / name).read_text(encoding="utf-8")
 
     template = re.sub(
-        r"/\* ([a-z]+\.js|editor\.css) \*/", lambda m: read(m[1]), read("editor.html")
+        r"/\* ([a-z]+\.js|editor\.css|panes\.css) \*/", lambda m: read(m[1]), read("editor.html")
     )
     return template.replace("{{version}}", MANIFEST["version"]).replace(
         "/* vendor */", read("vendor/codemirror.js")

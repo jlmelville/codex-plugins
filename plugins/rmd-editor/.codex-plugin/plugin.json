@@ -1,6 +1,6 @@
 {
   "name": "rmd-editor",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Edit R Markdown and review changes inline. Preview prose as you type and render saved documents locally with pkgdown or Quarto.",
   "mcpServers": "./.mcp.json",
   "interface": {

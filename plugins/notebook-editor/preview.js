@@ -50,6 +50,7 @@ function mountPreview(reveal, call) {
   let current = null,
     order = null;
   const positions = new WeakMap();
+  const following = mountPanes(() => follow());
   const theme = $('#theme'),
     refresh = $('#refresh');
   theme.onchange = () => {
@@ -242,6 +243,7 @@ function mountPreview(reveal, call) {
     session.outputs = outputs;
     insertOutputs(session);
     if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - before;
+    else if (!following()) pane.scrollTop = session.previousTop;
   }
 
   function orderedOutputs(outputs) {
@@ -416,12 +418,12 @@ function mountPreview(reveal, call) {
 
   function follow(cell) {
     const session = current;
-    if (!session?.label || session.jumping) return;
+    if (!following() || !session?.label || session.jumping) return;
     if (cell) session.caret = cell;
     if (session.frame) return;
     session.frame = requestAnimationFrame(() => {
       session.frame = 0;
-      if (session === current && !session.jumping) align(session, session.caret);
+      if (following() && session === current && !session.jumping) align(session, session.caret);
       session.caret = null;
     });
   }
@@ -430,7 +432,14 @@ function mountPreview(reveal, call) {
     clearTimeout(current?.timer);
     error.hidden = true;
     info.textContent = 'Rendering…';
-    current = { label: info.textContent, sections: new Map(), pending: new Set(cells.values()) };
+    current = {
+      label: info.textContent,
+      sections: new Map(),
+      pending: new Set(cells.values()),
+      // Refresh rebuilds the preview. Restore the previous view after the
+      // plots arrive unless the reader already scrolled the new Markdown.
+      previousTop: !following() && current ? pane.scrollTop : 0
+    };
     layout(current);
     render(current);
   }
@@ -453,7 +462,6 @@ function mountPreview(reveal, call) {
   function reloaded() {
     order = null;
     if (!current) return;
-    paper.replaceChildren();
     startPreview();
   }
   return { changed, follow, reloaded, arrange };

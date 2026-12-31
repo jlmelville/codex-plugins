@@ -10,6 +10,7 @@
     <title>R Markdown Editor</title>
     <style>
       /* editor.css */
+      /* panes.css */
     </style>
   </head>
   <body>
@@ -238,7 +239,7 @@
         <button type="button" id="applyRewrite">Keep rewrite</button>
       </div>
     </dialog>
-    <main>
+    <main id="workspace">
       <aside id="changeList" aria-label="Review changes" hidden>
         <div class="filters" role="group" aria-label="Filter changes">
           <button type="button" data-kind="all">All</button>
@@ -274,30 +275,36 @@
         <!-- [html-validate-disable-next prefer-native-element -- Wrap long headings and keep focus in the filter.] -->
         <div id="destinations" role="listbox" aria-label="Headings and R chunks"></div>
       </aside>
-      <section id="source" aria-label="Source"></section>
-      <section id="pane" aria-label="Preview" hidden>
-        <div class="bar">
-          <span id="progress" role="status"></span>
-          <select id="theme" aria-label="Preview theme" title="Preview theme" hidden>
-            <option value="auto">Auto</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-          <button type="button" id="refresh" title="Render the saved file again">Refresh</button>
-        </div>
-        <pre id="error" role="alert" hidden></pre>
-        <iframe
-          title="Rendered document"
-          sandbox="allow-same-origin"
-          referrerpolicy="no-referrer"
-          hidden
-        ></iframe>
-      </section>
+      <div class="panes">
+        <section id="source" aria-label="Source"></section>
+        <section id="pane" aria-label="Preview" hidden>
+          <div class="bar">
+            <span id="progress" role="status"></span>
+            <label class="follow" title="Scroll the preview with the source"
+              ><input type="checkbox" id="follow" checked /> Follow</label
+            >
+            <select id="theme" aria-label="Preview theme" title="Preview theme" hidden>
+              <option value="auto">Auto</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+            <button type="button" id="refresh" title="Render the saved file again">Refresh</button>
+          </div>
+          <pre id="error" role="alert" hidden></pre>
+          <iframe
+            title="Rendered document"
+            sandbox="allow-same-origin"
+            referrerpolicy="no-referrer"
+            hidden
+          ></iframe>
+        </section>
+      </div>
     </main>
     <script>
       'use strict';
       /* vendor */
       /* host.js */
+      /* panes.js */
       /* disk.js */
       /* syntax.js */
       /* review.js */

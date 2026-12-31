@@ -21,8 +21,10 @@ The editor never runs cells or fetches remote assets.
 Choose **Preview** for a live view beside your Markdown. You can start
 reading as each batch of Markdown appears. **Live** means the stored results
 have been placed alongside the text. Narrow tabs stack the panes.
-Scroll the source or move the caret to follow along. You can also
-scroll the preview on its own. Edits appear after a short pause, even before
+[Drag the divider](../../README.md#resize-and-pause-preview-scrolling)
+to resize the panes. Scroll the source or move the caret to follow along.
+Uncheck **Follow** to keep a plot in view while writing in another cell.
+Edits appear after a short pause, even before
 you save. Inline and display math use native MathML. Click a stored PNG plot
 to enlarge it, scroll through tall figures and press Escape to close.
 Expand **Text output** to read consecutive messages and stored error

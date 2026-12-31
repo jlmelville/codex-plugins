@@ -23,6 +23,9 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
   Other matched paragraphs keep updating. All edits stay in the source.
 - **Save & Preview** or the save shortcut refreshes the full preview.
   You can keep typing during a render. The latest save takes priority.
+- [Drag the divider](../../README.md#resize-and-pause-preview-scrolling)
+  to resize the panes. Uncheck **Follow** to read one passage while editing
+  another. Preview updates continue while scrolling is paused.
 - Scroll or move the caret in the source to bring the corresponding
   passage into view. You can also scroll the preview independently.
   Following uses the last render and never saves or runs R. It matches

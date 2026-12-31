@@ -34,9 +34,11 @@ export function page() {
     .replace('/* shared disk */', () => read('shared/disk.js'))
     .replace('/* shared locations */', () => read('shared/locations.js'))
     .replace('/* shared outline */', () => read('shared/outline.js'))
+    .replace('/* shared panes */', () => read('shared/panes.js'))
     .replace('{{version}}', manifest.version);
   if (/<\/script|<!--/i.test(js)) throw Error('Unsafe sequence in the installed UI');
   return read('ui/editor.html')
     .replace('/* editor styles */', () => read('ui/editor.css'))
+    .replace('/* panes.css */', () => read('shared/panes.css'))
     .replace('/* application */', () => js);
 }

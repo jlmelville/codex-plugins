@@ -21,7 +21,7 @@ function scrollToRun(page, runs, pos, caret) {
 
 // Text nodes are paired directly with source ranges, including repeated
 // phrases and whitespace hidden by HTML layout. Entities have their own run.
-function navigation(editor, page) {
+function navigation(editor, page, following) {
   let runs = [],
     snapshot,
     queued,
@@ -30,7 +30,7 @@ function navigation(editor, page) {
     queued = null;
     const caret = preferCaret;
     preferCaret = false;
-    if (snapshot !== editor.state.doc || !runs.length) return;
+    if (!following() || snapshot !== editor.state.doc || !runs.length) return;
     const scroller = editor.scrollDOM;
     const y = scroller.scrollTop + scroller.clientHeight * 0.32;
     const pos = caret ? editor.state.selection.main.head : editor.lineBlockAtHeight(y).from;
@@ -41,6 +41,7 @@ function navigation(editor, page) {
     scrollToRun(page, runs, pos, caret);
   }
   function schedule(caret = false) {
+    if (!following()) return;
     preferCaret ||= caret;
     queued ??= requestAnimationFrame(follow);
   }

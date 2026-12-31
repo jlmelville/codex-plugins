@@ -1,6 +1,7 @@
 const { project } = require('./projection.cjs');
 const { resources } = require('./resources.cjs');
 const { navigation } = require('./navigation.cjs');
+const { mountPanes } = require('./core.cjs');
 
 const frameShell = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
@@ -73,6 +74,7 @@ function mountPreview(editor, host) {
     timer,
     page,
     nav;
+  const following = mountPanes(() => nav?.schedule());
   function message(text, warn = false) {
     progress.textContent = text;
     progress.classList.toggle('warn', warn);
@@ -106,7 +108,7 @@ function mountPreview(editor, host) {
     page = frame.contentDocument;
     if (!page) return message('Preview frame unavailable.', true);
     page.addEventListener('click', (event) => event.preventDefault());
-    nav = navigation(editor, page);
+    nav = navigation(editor, page, following);
     schedule();
   }
   frame.onload = ready;

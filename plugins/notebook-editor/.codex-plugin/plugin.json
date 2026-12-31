@@ -1,6 +1,6 @@
 {
   "name": "notebook-editor",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Edit and review Markdown, move or copy cells and insert new prose. Preview math, stored plots and tables without running notebook code.",
   "mcpServers": "./.mcp.json",
   "interface": {

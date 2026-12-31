@@ -10,6 +10,7 @@
     <title>Notebook Editor</title>
     <style>
       /* editor.css */
+      /* panes.css */
     </style>
   </head>
   <body>
@@ -22,6 +23,9 @@
         <nav hidden aria-label="Notebook">
           <span id="summary"></span>
           <span id="previewInfo" hidden></span>
+          <label class="follow" title="Scroll the preview with the source"
+            ><input type="checkbox" id="follow" checked /> Follow</label
+          >
           <select id="theme" hidden aria-label="Preview theme" title="Preview theme">
             <option value="auto">Auto</option>
             <option value="light">Light</option>
@@ -322,14 +326,16 @@
         <!-- [html-validate-disable-next prefer-native-element -- Wrap long cell captions and keep focus in the filter.] -->
         <div id="destinations" role="listbox" aria-label="Headings and Markdown cells"></div>
       </aside>
-      <main>
-        <div id="cells"></div>
-        <div hidden id="empty">This notebook has no Markdown cells.</div>
-      </main>
-      <aside id="pane" aria-label="Notebook preview" tabindex="0" hidden>
-        <div id="previewError" role="alert" hidden></div>
-        <div id="rendered"></div>
-      </aside>
+      <div class="panes">
+        <main id="source">
+          <div id="cells"></div>
+          <div hidden id="empty">This notebook has no Markdown cells.</div>
+        </main>
+        <aside id="pane" aria-label="Notebook preview" tabindex="0" hidden>
+          <div id="previewError" role="alert" hidden></div>
+          <div id="rendered"></div>
+        </aside>
+      </div>
     </div>
     <template id="separator">
       <div class="cell-tools">
@@ -376,6 +382,7 @@
       'use strict';
       /* vendor */
       /* host.js */
+      /* panes.js */
       /* syntax.js */
       /* review.js */
       /* passages.js */
