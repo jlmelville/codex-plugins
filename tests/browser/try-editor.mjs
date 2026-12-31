@@ -92,7 +92,7 @@ async function addNotebookParagraph(writer, text) {
   return !!saved._meta?.revision;
 }
 
-export async function trial(t, { visible = true, format = 'rmd' } = {}) {
+export async function trial(t, { visible = false, format = 'rmd' } = {}) {
   const example = examples[format];
   const { path } = fixture(t, example.ext);
   const { page, requests, errors } = await browserPage(t, { visible });
@@ -123,7 +123,10 @@ if (import.meta.main) {
     throw new Error('Usage: npm run try:editor -- rmd|html|notebook');
   }
   await using cleanup = new AsyncDisposableStack();
-  const { page, path } = await trial({ after: (fn) => cleanup.defer(fn) }, { format });
+  const { page, path } = await trial(
+    { after: (fn) => cleanup.defer(fn) },
+    { format, visible: true }
+  );
   console.log('Temporary ' + examples[format].title + ' copy (deleted on close):', path);
   await page.bringToFront();
   if (!page.isClosed()) await once(page, 'close');
