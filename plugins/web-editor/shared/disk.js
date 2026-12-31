@@ -243,14 +243,20 @@ class FileSession {
     this.copy.hidden = true;
     const selected = this.compare.value === 'disk';
     this.compare.querySelector('[value=disk]')?.remove();
-    this.compare.disabled = !this.checkpoint;
-    if (selected || reloading) {
-      this.select(this.checkpoint ? 'checkpoint' : 'file');
-      if (!reloading && !this.reviewBar.hidden) this.views.showReview(true);
-    }
+    this.compare.disabled = this.compare.options.length === 1;
+    if (this.checkpoint && (selected || reloading)) this.select('checkpoint');
+    else if (selected) this.select('file');
+    if (selected && !reloading && !this.reviewBar.hidden) this.views.showReview(true);
   }
 
   acceptDisk(latest) {
+    // Capture only clean text about to be replaced, never a conflict draft.
+    // A manual checkpoint stays independent and takes priority on reload.
+    if (!this.dirty && this.saved.text !== latest.text) {
+      if (!this.compare.querySelector('[value=reload]'))
+        this.compare.add(new Option('Before reload', 'reload'));
+      this.select('reload', this.editor.state.doc);
+    }
     this.leaveDisk(true);
     // Undo can restore the earlier text, never the old write condition.
     if (this.text !== latest.text) {

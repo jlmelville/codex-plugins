@@ -1,6 +1,6 @@
 const reviewPanel = (() => {
   // Filters affect navigation only. Keep every difference in the merge view
-  // and in the comparison that guards saving. Each row is one decision.
+  // and in the comparison that guards saving. Each row is one group.
   function changeEntry(source, chunk) {
     const state = source.view.state;
     const { before, after, b } = review.passage(state, chunk);
@@ -10,7 +10,7 @@ const reviewPanel = (() => {
     return { source, chunk, kind, location, before, after };
   }
 
-  // Adjacent edits can form a single decision. Show its size even when
+  // Adjacent edits can form a single group. Show its size even when
   // a correction next to a new paragraph makes the whole group a change.
   function passageSize(before, after) {
     const wordsIn = (value) => value.match(/\S+/gu)?.length ?? 0;
@@ -176,7 +176,7 @@ const reviewPanel = (() => {
 
   // Single-document adapters use the same comparison and actions. The notebook
   // keeps cell folding, cross-cell undo and its own file protocol.
-  function mountDocumentReview(view, fragment) {
+  function mountDocumentReview(view, fragment, parts) {
     const button = document.querySelector('#review');
     const bar = document.querySelector('#reviewBar');
     const compact = document.querySelector('#compact');
@@ -193,8 +193,8 @@ const reviewPanel = (() => {
         view.focus();
       }
     );
-    function decide(chunk, action, text) {
-      const transaction = review.resolve(view.state, chunk, action, text);
+    function decide(chunk, action, text, part) {
+      const transaction = review.resolve(view.state, chunk, action, text, part);
       if (transaction) view.dispatch(transaction);
       view.focus();
     }
@@ -208,7 +208,7 @@ const reviewPanel = (() => {
         if (review.chunks(change.startState) !== review.chunks(change.state)) count();
         else if (change.selectionSet) list.locate();
       }
-      if (change.transactions.length || change.viewportChanged) labelChanges(view);
+      if (change.transactions.length || change.viewportChanged) labelChanges(view, decorate);
     }
     function count(reset = false) {
       const total = list.refresh(reset).length;
@@ -221,6 +221,7 @@ const reviewPanel = (() => {
       if (enabled) count(reset);
       else list.close();
     }
+    const decorate = parts?.(view, fragment, decide);
     compact.onchange = () => {
       showReview(true, false);
       if (compact.checked) list.jump(0);

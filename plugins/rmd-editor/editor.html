@@ -71,6 +71,9 @@
         <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
           Review
         </button>
+        <button type="button" id="notes" aria-controls="readingNotes" aria-expanded="false" hidden>
+          Notes
+        </button>
         <button
           type="button"
           id="reload"
@@ -299,6 +302,14 @@
           ></iframe>
         </section>
       </div>
+      <aside id="readingNotes" aria-label="Reading notes" hidden>
+        <div class="bar">
+          <strong>Reading notes</strong>
+          <button type="button" id="refreshNotes" aria-label="Refresh notes">Refresh</button>
+        </div>
+        <small id="noteStatus" role="status"></small>
+        <div id="noteList"></div>
+      </aside>
     </main>
     <script>
       'use strict';
@@ -311,12 +322,14 @@
       /* review.js */
       /* passages.js */
       /* changes.js */
+      /* parts.js */
       /* replace.js */
       /* find.js */
       /* mapping.js */
       /* draft.js */
       /* locations.js */
       /* outline.js */
+      /* notes.js */
       /* app.js */
     </script>
   </body>

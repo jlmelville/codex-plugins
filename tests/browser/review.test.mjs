@@ -35,7 +35,7 @@ test('checkpoint filters navigate folded edits and an inline deletion rewrite ca
   assert.equal(await ui.locator('#compare').inputValue(), 'checkpoint');
   assert.equal(await rows.count(), 3);
   assert.ok(await ui.locator('#locations').isHidden());
-  // The typo and its adjacent addition are one review decision.
+  // The typo and its adjacent addition share one navigation row.
   assert.match(await rows.first().innerText(), /Words 1 → 13/);
   assert.match(await rows.last().innerText(), /12 words/);
   await ui.getByLabel('Changes only').check();

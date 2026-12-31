@@ -54,7 +54,7 @@
         ]
       });
       editor.scrollDOM.addEventListener('scroll', () => scheduleFollow());
-      views = reviewPanel.document(editor, rmdSyntax.fragment);
+      views = reviewPanel.document(editor, rmdSyntax.fragment, reviewParts);
       session = new FileSession(
         editor,
         file,
@@ -69,6 +69,9 @@
       );
       outline = mountOutline(editor, rmdSyntax.outlineEntries);
       search = finder.single(editor);
+      mountNotes(editor, outline.jump, () =>
+        request('tools/call', { name: 'rmd_notes', arguments: {} })
+      );
       await rememberPlace(
         (args) => request('tools/call', { name: 'rmd_place', arguments: args }),
         textPlace(session)

@@ -22,9 +22,14 @@ function showPassage({ doc, selection }, entries, name, draft, cell) {
   );
   if (place) parts.push(place.kind === 'R' ? 'R chunk ' + place.title : place.title);
   if (draft) parts.push('Unsaved draft');
+  copyPassage(parts.join(' · ') + '\n\n' + (empty ? first.text : doc.sliceString(from, to)));
+}
+
+function copyPassage(text, title = 'Copy passage reference') {
   const dialog = document.querySelector('#passage');
+  dialog.querySelector('#passageTitle').textContent = title;
   const field = dialog.querySelector('textarea');
-  field.value = parts.join(' · ') + '\n\n' + (empty ? first.text : doc.sliceString(from, to));
+  field.value = text;
   dialog.querySelector('button').onclick = () => dialog.close();
   dialog.onclose = () => (field.value = '');
   dialog.showModal();

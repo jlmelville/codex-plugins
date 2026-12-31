@@ -4,15 +4,17 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const read = (file) => readFileSync('plugins/rmd-editor/' + file, 'utf8');
-const { cm, review, finder, findMatches, matchIndex, revealMatch } = runInNewContext(
-  [
-    read('vendor/codemirror.js'),
-    read('review.js'),
-    read('replace.js'),
-    read('find.js'),
-    '({ cm, review, finder, findMatches, matchIndex, revealMatch })'
-  ].join('\n')
-);
+const { cm, review, reviewSegments, finder, findMatches, matchIndex, revealMatch } =
+  runInNewContext(
+    [
+      read('vendor/codemirror.js'),
+      read('review.js'),
+      read('parts.js'),
+      read('replace.js'),
+      read('find.js'),
+      '({ cm, review, reviewSegments, finder, findMatches, matchIndex, revealMatch })'
+    ].join('\n')
+  );
 
 for (const editor of ['rmd-editor', 'notebook-editor', 'web-editor']) {
   test(editor + ' offline bundle and notices match its locked dependencies', () => {
@@ -76,6 +78,52 @@ function session(original, draft, readOnly = false) {
   view.toggle(true);
   return view;
 }
+
+test('separate decisions on one line preserve unchanged punctuation, spacing and Undo', () => {
+  const original = 'A typoo and a new idea.\n';
+  const draft = 'A typo and a risky idea.\n';
+  const view = session(original, draft);
+  const [chunk] = view.chunks;
+  const [first, last] = reviewSegments(view.state, chunk);
+  assert.equal(first.after, 'typo');
+  assert.equal(last.after, 'risky');
+  view.apply(review.resolve(view.state, chunk, 'restore', undefined, last));
+  assert.equal(view.text, 'A typo and a new idea.\n');
+  assert.equal(review.resolve(view.state, chunk, 'keep', undefined, first), null);
+  assert.ok(cm.commands.undo(view));
+  assert.equal(view.text, draft);
+});
+
+test('a shared period or inline prefix must not end up on the wrong side of a split', () => {
+  for (const [original, draft] of [
+    ['A typoo.\n\nNext', 'A typo.\n\nA new claim.\n\nNext'],
+    ['Start.\n\nEnd.', 'Start. More.\n\nNew claim.\n\nEnd.']
+  ]) {
+    for (const [before, after] of [
+      [original, draft],
+      [draft, original]
+    ]) {
+      const view = session(before, after);
+      const [chunk] = view.chunks;
+      const parts = reviewSegments(view.state, chunk);
+      assert.equal(parts.length, 1);
+      view.apply(review.resolve(view.state, chunk, 'restore', undefined, parts[0]));
+      assert.equal(view.text, before);
+    }
+  }
+});
+
+test('a deleted display with a blank line stays intact when restoring it between paragraphs', () => {
+  const display = '$$\nx = 1\n\ny = 2\n$$\n\n';
+  const original = 'Start.\n\nComment.\n\n' + display + 'Conclusion.\n\nEnd.\n';
+  const view = session(original, 'Start.\n\nEnd.\n');
+  const [chunk] = view.chunks;
+  const parts = reviewSegments(view.state, chunk);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[1].before, display);
+  view.apply(review.resolve(view.state, chunk, 'restore', undefined, parts[1]));
+  assert.equal(view.text, 'Start.\n\n' + display + 'End.\n');
+});
 
 // Without a DOM, use the merge view's real block decorations for lineBlockAt.
 function foldedBlocks(state) {

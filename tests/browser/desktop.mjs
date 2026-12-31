@@ -57,6 +57,7 @@ export async function startServer(t, name, path, dataDir) {
     tools,
     entry,
     html: page.text,
+    callAsAgent: (params) => rpc('tools/call', params),
     call: (params, selected = path) =>
       rpc('tools/call', { ...params, _meta: { 'openai/resource': { path: selected } } })
   };

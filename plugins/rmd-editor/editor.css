@@ -91,6 +91,7 @@ header button {
   border-color: transparent;
 }
 #preview[aria-pressed='true'],
+#notes[aria-expanded='true'],
 #outline[aria-expanded='true'],
 #review[aria-pressed='true'],
 #find[aria-expanded='true'] {
@@ -393,6 +394,47 @@ section {
 #source .cm-chunkButtons > span {
   display: contents;
 }
+#source .reviewParts button[aria-expanded] {
+  color: var(--accent);
+  margin-inline-start: auto;
+}
+#source .cm-chunkButtons:has(.partList:not([hidden])) [data-action] {
+  display: none;
+}
+#source .partList {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-height: min(60vh, 32rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 12px;
+  white-space: normal;
+}
+#source .partList section {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 0;
+}
+#source .partList section + section {
+  border-top: 1px solid var(--line);
+}
+#source .partList :is(del, ins) {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 3px 6px;
+  border-inline-start: 3px solid light-dark(#b3434c, #ef8d8d);
+  text-decoration: none;
+  font-size: 0.92em;
+  line-height: 1.4;
+}
+#source .partList ins {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, Canvas);
+}
 #source .cm-chunkButtons small {
   font:
     12px/1.5 system-ui,
@@ -635,11 +677,11 @@ iframe {
     gap: 6px;
   }
   header .actions {
-    gap: 5px;
+    gap: 4px;
   }
   header button {
     font-size: 13px;
-    padding: 5px 8px;
+    padding: 5px 6px;
   }
   kbd,
   header svg {
@@ -661,6 +703,111 @@ iframe {
 }
 #back {
   padding-inline: 8px;
+}
+#readingNotes {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 clamp(300px, 27vw, 390px);
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--line);
+}
+#readingNotes .bar {
+  justify-content: space-between;
+  padding: 10px 15px 0;
+  color: CanvasText;
+  font-size: 16px;
+  border-bottom: 0;
+}
+#readingNotes button {
+  font-size: 13px;
+  padding: 4px 9px;
+}
+#noteStatus {
+  padding: 3px 15px 10px;
+  border-bottom: 1px solid var(--line);
+}
+#noteList {
+  overflow: auto;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+#noteList article {
+  border-bottom: 1px solid var(--line);
+}
+#noteList article > button {
+  display: block;
+  width: 100%;
+  padding: 12px 15px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  font-size: 14px;
+  background: transparent;
+  outline-offset: -3px;
+}
+#noteList small {
+  display: block;
+  margin-bottom: 2px;
+}
+#noteList article:has([aria-expanded='true']),
+#noteList article > button:hover {
+  background: color-mix(in srgb, var(--accent) 7%, Canvas);
+}
+#noteList article:has([aria-expanded='true']) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#noteList [aria-expanded='true'] strong {
+  font:
+    600 19px/1.25 Georgia,
+    serif;
+}
+#noteList article > div {
+  padding: 0 16px 14px;
+  white-space: pre-wrap;
+}
+#noteList blockquote {
+  color: var(--muted);
+  font-size: 13px;
+  padding-left: 10px;
+  margin: 0 0 10px;
+  border-left: 2px solid var(--line);
+}
+#noteList [role='status'] {
+  color: var(--alert);
+}
+#noteList p {
+  margin: 0 0 12px;
+}
+#noteList p:last-of-type {
+  font-weight: 550;
+}
+@media (max-width: 810px) {
+  #workspace:has(#readingNotes:not([hidden])) {
+    flex-direction: column;
+  }
+  #readingNotes {
+    order: -1;
+    flex: 0 1 47%;
+    border-inline-start: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #readingNotes .bar {
+    padding: 4px 12px;
+  }
+  #noteStatus.hint {
+    display: none;
+  }
+  #noteList article > button {
+    padding: 6px 12px;
+  }
+  #noteList article > div {
+    font-size: 13px;
+    padding: 0 12px 8px;
+  }
+  #noteList p {
+    margin-bottom: 7px;
+  }
 }
 :is(#locations, #changeList) {
   flex: 0 0 clamp(260px, 24vw, 330px);

@@ -56,9 +56,11 @@ matching source line or Markdown cell ID and drops the old selection.
 Choose **Outline → Forget place** to remove this file's saved position
 and stop recording it until you reopen the file. Layout preferences remain.
 
-These small local records contain numbers and switches. The helper uses a
-digest of the selected path as the key and stores no document text, raw paths
-or outputs. Each installation has its own records. Codex may remove them on
+These small local position records contain numbers and switches. The helper uses a
+digest of the selected path as the key. Position records contain no document text,
+raw paths or outputs. [Reading notes](plugins/rmd-editor/README.md#reading-notes)
+are separate and include the passages quoted by the agent.
+Each installation has its own records. Codex may remove them on
 uninstall. If the host provides no storage, editing still works for the tab.
 
 ## Find and replace
@@ -87,10 +89,16 @@ The checkpoint shows what changed since you set it, including any further
 edits of your own. Switch **Compare with** to Git for the full set of
 uncommitted changes. Checkpoints last for the current tab.
 
+In R Markdown and HTML, **Reload & review** also keeps a **Before reload**
+comparison whenever it loads changed text into a clean draft. This lets you
+review the last round even if you forgot to set a checkpoint first.
+
 Open **Change list** for excerpts, source locations and counts. Choose
 **Added**, **Changed** or **Deleted** to narrow the list and step through
 it with **Next** or **Previous** (**F7** or **Shift+F7**). Each row is one
-review decision. Nearby edits can appear together under **Changed**.
+group. Nearby edits can appear together under **Changed**. In R Markdown
+you can [review individual parts](plugins/rmd-editor/README.md#review-changes)
+when the editor can separate them.
 Longer passages show word counts. In very long or heavily revised files,
 one decision can cover several passages. Check the highlighted text before
 keeping or restoring a group.
@@ -138,6 +146,12 @@ file in Codex with the rendered document alongside it. Once the preview
 is open, prose, italics, bold and literal inline code update as you type
 in matching paragraphs. **Partial draft** means some edits need a full
 render. Other paragraphs keep updating. Typing never runs R.
+
+Ask an agent to [leave reading notes](plugins/rmd-editor/README.md#reading-notes)
+with `add_rmd_notes`. The next time you open that article, pick a question
+to jump to the passage. The notes stay in local plugin storage, outside the
+article. The bundled skill also helps agents [transfer private reviews
+between machines](plugins/rmd-editor/README.md#take-a-review-to-another-machine).
 
 Save to run R again and refresh the whole preview. Scroll through the
 source and the preview follows along. Double-click a word in the preview

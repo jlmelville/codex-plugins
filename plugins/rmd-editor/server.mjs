@@ -1,6 +1,7 @@
 // Desktop owns file reads and writes. Only the app's preview tool runs the local renderer.
 import { runPreview, maxBytes } from './renderer.mjs';
 import { editorPlace, placeTool } from './place.mjs';
+import { addNotes, notesTool, readNotes, readerTool } from './notes.mjs';
 import { execFile } from 'node:child_process';
 import { basename, dirname, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
@@ -62,6 +63,7 @@ const baseline = {
   _meta: { ui: { visibility: ['app'] } }
 };
 const place = placeTool('rmd_place');
+const fileTools = [preview, baseline, place, readerTool];
 const run = promisify(execFile);
 
 function problem(message) {
@@ -70,8 +72,7 @@ function problem(message) {
 
 // App tools operate only on the file identified by Desktop. The frame cannot
 // choose a path, Git revision, renderer flags or command.
-function currentFile(params) {
-  const path = params._meta?.['openai/resource']?.path;
+function articlePath(path) {
   return typeof path === 'string' &&
     isAbsolute(path) &&
     /\.rmd$/i.test(path) &&
@@ -161,12 +162,12 @@ function renderError({ code, stderr = '', killed }, linux) {
   return problem(message || 'Could not render the saved file.');
 }
 
-function fileTool(params) {
-  const path = currentFile(params);
+function fileTool(path, params) {
   if (!path) return problem('Reopen a local .Rmd file in Codex.');
   if (params.name === place.name) return { result: editorPlace(path, params.arguments) };
   const args = params.arguments ?? {};
   const count = Object.keys(args).length;
+  if (params.name === readerTool.name && count === 0) return { result: readNotes(path) };
   if (params.name === baseline.name && count === 0) return committed(path);
   if (params.name === preview.name && count === 1 && typeof args.expected === 'string')
     return render(path, args.expected);
@@ -174,7 +175,18 @@ function fileTool(params) {
 }
 
 function toolCall(params) {
-  if ([preview.name, baseline.name, place.name].includes(params.name)) return fileTool(params);
+  const selected = params._meta?.['openai/resource'];
+  if (params.name === notesTool.name) {
+    const path = articlePath(params.arguments?.article);
+    if (!path || selected) return problem('Supply an absolute .Rmd path.');
+    return { result: addNotes(path, params.arguments) };
+  }
+  if (fileTools.some((tool) => tool.name === params.name))
+    return fileTool(articlePath(selected?.path), params);
+  return openFile(params);
+}
+
+function openFile(params) {
   const file = params.arguments?.file;
   if (
     params.name === open.name &&
@@ -206,7 +218,7 @@ async function reply(method, params) {
     case 'ping':
       return { result: {} };
     case 'tools/list':
-      return { result: { tools: [open, preview, baseline, place] } };
+      return { result: { tools: [open, ...fileTools, notesTool] } };
     case 'tools/call':
       return toolCall(params);
     case 'resources/list':

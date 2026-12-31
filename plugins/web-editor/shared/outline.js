@@ -16,8 +16,8 @@ function mountOutline(view, entries) {
     view.dispatch({ selection, effects, userEvent: 'select.outline' });
     view.focus();
   }
-  function jump(at) {
-    const selection = cm.state.EditorSelection.single(at);
+  function jump(at, end = at) {
+    const selection = cm.state.EditorSelection.single(at, end);
     if (!selection.eq(view.state.selection)) trail.push(view.state.selection);
     back.disabled = !trail.length;
     reveal(selection);
@@ -43,5 +43,5 @@ function mountOutline(view, entries) {
     if (change.docChanged) picker.changed(change);
     else if (change.selectionSet) picker.locate();
   }
-  return { update };
+  return { update, jump };
 }

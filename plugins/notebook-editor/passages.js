@@ -74,10 +74,10 @@ function rewriteKeys(event, apply, cancel) {
   event.stopPropagation();
 }
 
-function editPassage(view, chunk, fragment, decide, cellNumber) {
+function editPassage(view, chunk, fragment, decide, cellNumber, part) {
   const panel = document.querySelector('#rewrite');
   const state = view.state;
-  const passage = review.passage(state, chunk);
+  const passage = part ?? review.passage(state, chunk);
   const disk = document.querySelector('#compare').value === 'disk';
   const title = !passage.after
     ? disk
@@ -90,7 +90,9 @@ function editPassage(view, chunk, fragment, decide, cellNumber) {
   const cancel = panel.querySelector('#cancelRewrite');
   const { box, apply, wrap, original } = rewriteBox(panel, label, passage, state, fragment);
   const paused = Array.from(
-    document.querySelectorAll('header,#reviewBar,#findBar,#changeList,#locations,#cells>article')
+    document.querySelectorAll(
+      'header,#reviewBar,#findBar,#changeList,#locations,#readingNotes,#cells>article'
+    )
   ).filter((el) => !el.contains(view.dom));
   for (const el of paused) el.inert = true;
   view.dispatch({ effects: rewriteLocation(panel, chunk.fromB) });
@@ -108,7 +110,7 @@ function editPassage(view, chunk, fragment, decide, cellNumber) {
       if (view.state.doc === state.doc) {
         view.dispatch({ selection: state.selection, scrollIntoView: true });
       }
-    } else decide(chunk, 'rewrite', value);
+    } else decide(chunk, 'rewrite', value, part);
   }
   cancel.onclick = () => finish();
   apply.onclick = () => {

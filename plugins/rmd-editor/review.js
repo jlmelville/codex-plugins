@@ -177,9 +177,9 @@ const review = (() => {
     };
   }
 
-  function resolve(state, chunk, action, rewrite) {
+  function resolve(state, chunk, action, rewrite, part) {
     if (state.readOnly || !chunks(state).includes(chunk)) return null;
-    const { a, endA, b, endB, before, after } = passage(state, chunk);
+    const { a, endA, b, endB, before, after } = part ?? passage(state, chunk);
     const doc = state.field(baseline);
     const result = { annotations: isolateHistory.of('full'), userEvent: 'review.' + action };
     if (action !== 'restore') {
@@ -213,11 +213,12 @@ const review = (() => {
 
 // Buttons are built by CodeMirror before they have a document position.
 // Label the mounted ones after layout, including newly scrolled-in passages.
-function labelChanges(editor) {
+function labelChanges(editor, decorate) {
   const byStart = new Map(review.chunks(editor.state).map((chunk) => [chunk.fromB, chunk]));
   for (const row of editor.dom.querySelectorAll('.cm-chunkButtons')) {
     const chunk = byStart.get(editor.posAtDOM(row));
     if (!chunk) continue;
+    decorate?.(chunk, row);
     const { before, after, b } = review.passage(editor.state, chunk);
     const [kind, keep, restore] = passageLabels(before, after);
     const label = kind + ' · L' + editor.state.doc.lineAt(b).number;

@@ -44,6 +44,69 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 [Remember my place](../../README.md#remember-my-place) restores positions and
 layout on reopening a saved document. Save your edits before closing.
 
+## Reading notes
+
+Ask an agent on the same machine to review an article without editing it.
+The article can be closed. For example, try this with a file the agent can read.
+
+> Review `examples/try-me.Rmd`. Leave two private reading notes with
+> `add_rmd_notes`. Use the absolute path and a short, unique quote from the
+> source for each note. Explain what I should check and give me a question
+> I could answer with a small example. Leave the file unchanged.
+
+Open the same path in R Markdown Editor. **Notes** opens automatically
+when there are notes. If the file is already open, choose **Notes → Refresh**.
+This leaves your unsaved draft alone. The newest batch appears first.
+
+- Choose a title to find the passage in the current draft, including folded
+  sections. Use **Jump back** or **Shift+F8** to return. If the quote has
+  changed or occurs twice, the note stays readable and the cursor stays put.
+- **Copy question** selects a prompt to copy into a conversation. Read it
+  before sending it. Notes are plain text. Viewing them never runs R or
+  sends a message.
+- The agent tool takes `article` and an array of `notes`. Each note has
+  `anchor`, `title`, `note` and `question`. The optional `kind` is `Check`,
+  `Explore`, `In draft` or `In source`. Submit up to 32 notes and 96 KiB
+  per call. Repeating an identical batch in the same order adds no duplicate.
+  Different batches accumulate, up to 64 per path.
+
+**Privacy and limits.** The tool uses the absolute path only as a lookup key.
+It cannot read, verify or edit the article, return previous notes to the agent,
+or replace them. Agents need their own access to the article to quote it.
+The editor can fetch notes only for the file selected by Codex. The plugin
+saves the submitted text, including quoted excerpts, in local JSON files
+under `PLUGIN_DATA`. Other processes with access to that directory can read
+them. **Forget place** only removes the position. There is no notes deletion
+control in this version.
+
+Local notes belong to this installation and path. Reusing a path can show
+the earlier notes. Renaming a file or changing machines requires a new
+association.
+
+### Take a review to another machine
+
+The bundled [reading-notes skill](skills/reading-notes/SKILL.md) tells the
+agent how to keep a portable copy. Give the agent a private folder outside
+Git that both machines can access. The agent writes one JSON file per
+batch, including the quotes and questions, with a repository-relative
+article path. The editor gets no access to that folder.
+
+> Use the reading-notes skill to annotate `articles/example.Rmd` and save
+> a portable copy in my private review folder.
+
+On the other machine, open the corresponding checkout and ask an agent
+with access to that folder to load the review.
+
+> Use the reading-notes skill to restore the private reviews for
+> `articles/example.Rmd` on this machine. Leave the article unchanged.
+
+The agent submits the saved notes with the new local path. Reopen the
+article or choose **Notes → Refresh**. This is an explicit transfer.
+The editor does not watch a sync folder. For users of the optional
+`project-knowledge` workflow, creating `reading-notes/v1/` under the
+configured private knowledge root opts in to portable copies whenever
+agents use the skill. Otherwise specify the private destination when needed.
+
 ## Syntax highlighting
 
 The source and **Rewrite** highlight Markdown, YAML front matter, R chunks,
@@ -101,6 +164,13 @@ and **Previous** (F7 and Shift+F7) to move between changes. Nearby edits
 can form a single group. Open the [Change list](../../README.md#review-a-round-of-edits)
 to filter groups and jump to a passage.
 
+When a group contains separate edits, choose **Review parts** (the button
+shows the count). Use the buttons next to a particular edit to decide just
+that part. For example, keep a spelling fix and rewrite a new paragraph.
+Choose **Hide parts** to act on the whole group again. The editor
+recalculates the remaining differences after each decision. The counter
+shows how many groups remain.
+
 - **Keep** accepts the draft as it stands, including a deletion.
 - **Rewrite** opens inline. For a change it shows the original wording above
   the draft. For a deletion it opens the removed text so you can put back
@@ -125,7 +195,7 @@ while writing.
 
 **Keep** and **Keep rewrite** mark a passage reviewed only in the selected
 comparison. Edits to the draft, including rewrites and restorations, appear
-in both comparisons. **Undo** follows the order of your actions, even if you
+in all comparisons. **Undo** follows the order of your actions, even if you
 switch comparisons.
 
 Saving again leaves the checkpoint in place. **Replace checkpoint** starts
@@ -135,10 +205,13 @@ whole browser page clears the checkpoint.
 ### Load edits from disk
 
 After another program edits the file, choose **Reload & review**. With no
-unsaved edits, the editor loads the version returned by the host and compares
-it with your checkpoint. Without a checkpoint it uses the usual Git or
-text-at-open comparison. **Undo** can bring back the previous draft. It
-doesn't change the file on disk.
+unsaved edits, the editor remembers the text about to be replaced as
+**Before reload**. That lets you review the latest changes separately from
+your earlier saves. The next reload of changed text replaces this comparison.
+If you set a manual checkpoint, it stays selected by default. Use **Compare
+with** to switch to **Before reload** or Git. Closing or refreshing the tab
+clears both checkpoints. **Undo** can bring back the previous text without
+writing to disk.
 
 An open preview pauses when the file changes externally. Check any new R
 code before choosing **Refresh** to render and resume preview on save.
@@ -288,6 +361,9 @@ dependencies, and Pandoc. These installations can change independently.
   text for comparison only. Desktop supplies the current
   absolute file path in tool metadata. The Git text or HTML is returned
   in component metadata. No chat turn is needed to edit, save or preview.
+- `notes.mjs` exposes one agent tool, `add_rmd_notes`. A separate app-only
+  reader, `rmd_notes`, accepts no path argument. `notes.js` shows plain text
+  and uses the outline's navigation history.
 - `preview.sh` runs through the system shell under the platform's
   network restriction. It accepts the file as a positional parameter, isolates
   the output and cleans up the temporary copy.

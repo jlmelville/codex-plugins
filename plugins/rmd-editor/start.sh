@@ -36,10 +36,12 @@ exec 3<&0
   --allow-fs-read=./editor.css --allow-fs-read=./app.js \
   --allow-fs-read=./panes.css --allow-fs-read=./panes.js \
   --allow-fs-read=./place.js --allow-fs-read=./place.mjs \
+  --allow-fs-read=./notes.js --allow-fs-read=./notes.mjs \
   --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js --allow-fs-read=./draft.js \
   --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
   --allow-fs-read=./locations.js --allow-fs-read=./outline.js \
   --allow-fs-read=./passages.js --allow-fs-read=./changes.js \
+  --allow-fs-read=./parts.js \
   --allow-fs-read=./replace.js --allow-fs-read=./find.js --allow-fs-read=./syntax.js ./server.mjs <&3 3<&- &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' HUP INT TERM

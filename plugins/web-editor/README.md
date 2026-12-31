@@ -59,12 +59,13 @@ to get a source tab with the viewer menu.
 
 ## Review another writer's edits
 
-1. Save your own changes. Choose **Review** and **Set checkpoint** before
-   someone else edits the file. You can keep writing while they work.
+1. Save your own changes. Optionally choose **Review** and **Set checkpoint**
+   to compare several rounds of edits against the same starting point.
 2. Choose **Reload & review** to check the selected HTML file. With a clean
-   draft, the editor loads the new text. **Compare with** lets you see changes
-   since the checkpoint or compare with Git. The checkpoint lasts until you
-   replace it, refresh the tab or close it.
+   draft, the editor keeps the previous text as **Before reload** for the
+   latest round. A manual checkpoint takes priority if set. Use **Compare
+   with** to switch between them or compare with Git. Both checkpoints
+   disappear when you refresh or close the tab.
 3. With unsaved changes, the editor keeps your draft and compares it with
    **Disk · at last read**. Choose **Keep my text**, **Use disk text** or
    **Rewrite** for each difference. A new paragraph from the other writer

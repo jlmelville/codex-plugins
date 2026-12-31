@@ -44,13 +44,13 @@ function valid(key, record) {
   );
 }
 
-function readRecord(file) {
+export function readRecord(file, limit = 512) {
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   let fd;
   try {
     fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     const info = fs.fstatSync(fd);
-    if (!info.isFile() || info.nlink !== 1 || info.size > 512) return;
+    if (!info.isFile() || info.nlink !== 1 || info.size > limit) return;
     const bytes = Buffer.alloc(info.size);
     if (fs.readSync(fd, bytes) === info.size) return JSON.parse(bytes.toString());
   } catch (error) {
@@ -70,12 +70,17 @@ function writeRecord(file, record) {
   }
 }
 
-function recordPaths(path) {
+export function documentStore(path) {
   const directory = process.env.PLUGIN_DATA || '';
   if (!isAbsolute(directory)) throw Error();
   const root = resolve(directory);
   if (root === '/' || !fs.lstatSync(root).isDirectory()) throw Error();
   const id = createHash('sha256').update(path).digest('hex');
+  return { root, id };
+}
+
+function recordPaths(path) {
+  const { root, id } = documentStore(path);
   return {
     preferences: join(root, 'preferences-v1.json'),
     position: join(root, 'position-v1-' + id + '.json')

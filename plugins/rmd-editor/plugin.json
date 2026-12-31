@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "rmd-editor",
-  "version": "0.9.0",
-  "description": "Edit R Markdown and review changes inline. Preview prose as you type and render saved documents locally with pkgdown or Quarto.",
+  "version": "0.10.0",
+  "description": "Edit R Markdown, review individual changes and read private annotations from agents. Preview drafts and render saved documents locally with pkgdown or Quarto.",
   "extensions": {
     "com.openai": {
       "interface": {
