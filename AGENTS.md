@@ -13,6 +13,9 @@
   Notebook Editor coordinates replacement undo across separate cell histories.
 - Preserve the selected-file boundary. R Markdown and HTML use conditional
   desktop writes. Notebook saves may replace only editable Markdown sources.
+  [Cell arrangements](plugins/notebook-editor/README.md#how-saving-works)
+  must retain every original and take code, raw cells, metadata and outputs
+  only from the selected notebook at the checked revision.
   Keep rendering offline. Never execute notebook cells or HTML page scripts.
 - Follow [Development](README.md#development) for focused checks and run
   `npm run check` before merging. Exercise desktop routing and permissions in

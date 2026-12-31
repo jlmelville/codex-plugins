@@ -1,11 +1,11 @@
 {
   "name": "notebook-editor",
-  "version": "0.3.0",
-  "description": "Review and replace text across Markdown cells. Preview math and stored plots without running notebook code.",
+  "version": "0.4.0",
+  "description": "Edit and review Markdown, move or copy cells and insert new prose. Preview math, stored plots and tables without running notebook code.",
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Notebook Editor",
-    "shortDescription": "Find and review notebook prose beside math and saved plots.",
+    "shortDescription": "Edit prose and arrange cells beside saved plots and tables.",
     "category": "Productivity"
   }
 }

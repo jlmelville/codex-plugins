@@ -1,4 +1,4 @@
-"""Local .ipynb editor. The only writable values are Markdown cell sources."""
+"""Local .ipynb editor. Only Markdown text can come from the editor."""
 
 import base64
 import binascii
@@ -12,7 +12,9 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 from pathlib import Path
+from threading import Timer
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = json.loads((ROOT / ".codex-plugin/plugin.json").read_bytes())
@@ -88,6 +90,11 @@ def editable(cell):
     )
 
 
+def movable(cell):
+    meta = cell.get("metadata", {})
+    return meta.get("editable") is not False and meta.get("deletable") is not False
+
+
 def describe(cells):
     result = []
     for index, cell in enumerate(cells):
@@ -103,6 +110,8 @@ def describe(cells):
                 "kind": kind,
                 "text": source,
                 "editable": editable(cell),
+                "movable": movable(cell),
+                "outputs": len(cell.get("outputs", [])),
             }
         )
     return result
@@ -157,8 +166,7 @@ def committed_markdown(path, revision):
     except (OSError, subprocess.SubprocessError, UnicodeError, ValueError):
         raise Problem("No readable local Git version.") from None
     current = markdown(validate(raw)[1]["cells"])
-    # Never infer identity from a cell's position. A structural change is
-    # visible for reference, but only an existing Markdown source can be saved.
+    # Never infer identity from a cell's position.
     result = {
         "revision": head,
         "originals": [
@@ -236,6 +244,99 @@ def patch(raw, edits):
     return "".join(parts).encode("utf-8")
 
 
+# The client names original slots, never replacement cell objects. All originals
+# must appear exactly once and only explicit moves can disturb their order.
+def check_order(cells, order):
+    seen = set()
+    last = -1
+    if not isinstance(order, list) or not order:
+        raise Problem("No cell order supplied.")
+    for item in order:
+        if not isinstance(item, dict):
+            raise Problem("Invalid cell operation.")
+        op, index = item.get("op"), item.get("index")
+        if op == "insert" and set(item) == {"op", "text"} and isinstance(item["text"], str):
+            continue
+        if (
+            set(item) != {"op", "index"}
+            or op not in ("keep", "move", "copy")
+            or type(index) is not int
+            or not 0 <= index < len(cells)
+        ):
+            raise Problem("Invalid cell reference.")
+        if op == "copy":
+            continue
+        if op == "move" and not movable(cells[index]):
+            raise Problem("Cannot cut a protected cell.")
+        if op == "keep":
+            if index <= last:
+                raise Problem("Invalid original order.")
+            last = index
+        if index in seen:
+            raise Problem("An original cell occurs twice. Use Copy to duplicate it.")
+        seen.add(index)
+    if len(seen) != len(cells):
+        raise Problem("Keep each original cell exactly once.")
+
+
+def cell_tokens(text, count):
+    pos = field(text, text.index("{"), "cells") + 1
+    tokens = []
+    for i in range(count):
+        if i:
+            pos = text.index(",", pos) + 1
+        start = SPACE.match(text, pos).end()
+        _, pos = DECODER.raw_decode(text, start)
+        tokens.append((start, pos))
+    return tokens
+
+
+def duplicate(token, key):
+    # A copied plot can be many MiB. Change only the ID token, never serialize
+    # its output, execution count, metadata or attachments back from Python.
+    start = field(token, 0, "id")
+    _, end = DECODER.raw_decode(token, start)
+    return token[:start] + json.dumps(key) + token[end:]
+
+
+def arrange(raw, order):
+    text, book = validate(raw)
+    cells = book["cells"]
+    check_order(cells, order)
+    spans = cell_tokens(text, len(cells))
+    start = field(text, text.index("{"), "cells") + 1
+    first = spans[0][0] if spans else SPACE.match(text, start).end()
+    last = spans[-1][1] if spans else first
+    gap = text[start:first]
+    separator = "," + gap if gap else ", "
+    keys = [cell.get("id") for cell in cells]
+    modern = book.get("nbformat_minor", 0) >= 5
+    expected = len(cells) if modern else sum(key is not None for key in keys)
+    if len({key for key in keys if isinstance(key, str) and key}) != expected:
+        raise Problem("Check for missing or duplicate cell IDs before arranging cells.")
+    parts, ids = [], []
+    for item in order:
+        op = item["op"]
+        if op == "insert":
+            key = os.urandom(8).hex() if modern else None
+            cell = {"cell_type": "markdown", "metadata": {}, "source": item["text"]}
+            if key:
+                cell["id"] = key
+            token = json.dumps(cell, ensure_ascii=False)
+        else:
+            i = item["index"]
+            key = keys[i]
+            token = text[slice(*spans[i])]
+            if op == "copy" and key is not None:
+                key = os.urandom(8).hex()
+                token = duplicate(token, key)
+        parts.append(token)
+        ids.append(key)
+    if len({k for k in ids if k is not None}) != sum(k is not None for k in ids):
+        raise Problem("Cell IDs must be unique.")
+    return (text[:first] + separator.join(parts) + text[last:]).encode("utf-8"), ids
+
+
 def snapshot(path):
     # Reject links, special files and multiply linked targets. Never truncate a file.
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
@@ -255,16 +356,24 @@ def writable(path, info):
     )
 
 
-def save(path, expected, edits):
+def save(path, expected, edits, order=None):
     raw, info = snapshot(path)
     conflict = "The file changed on disk. Choose Reload & review to compare."
     if version(raw) != expected:
         raise Problem(conflict)
     if not writable(path, info):
         raise Problem("The notebook or its folder is read only.")
-    updated = patch(raw, edits)
+    updated = raw
+    result = {}
+    if order is not None:
+        # References name original slots. Prose edits name the final slots, so
+        # a pasted Markdown cell and its original can be edited independently.
+        updated, result["ids"] = arrange(raw, order)
+    if edits or order is None:
+        updated = patch(updated, edits)
+    result["revision"] = version(updated)
     if updated == raw:
-        return expected
+        return result
     # Flush a complete sibling file, then check again before the atomic rename.
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".notebook-", delete=False) as tmp:
         name = tmp.name
@@ -284,7 +393,7 @@ def save(path, expected, edits):
             os.replace(name, path)
         finally:
             Path(name).unlink(missing_ok=True)
-    return version(updated)
+    return result
 
 
 def find_pandoc():
@@ -353,28 +462,121 @@ def render_markdown(source):
 TERMINAL_ESCAPE = re.compile(r"\x1b(?:\[[0-9;]*m|\]8;[^\x07\x1b]*(?:\x07|\x1b\\))")
 
 
+# Extract one text table from a stored result. Pandas and drnb include style
+# blocks and wrapper divs. Neither those nor the original markup enter the UI.
+class TableReader(HTMLParser):
+    INLINE = {"i", "em", "b", "strong", "small", "code", "sub", "sup", "span", "br"}
+    CONTENT = {"caption", "th", "td"} | INLINE
+    CHILDREN = {
+        None: {"style", "div", "table"},
+        "div": {"style", "div", "table"},
+        "table": {"caption", "thead", "tbody", "tfoot", "tr"},
+        "thead": {"tr"},
+        "tbody": {"tr"},
+        "tfoot": {"tr"},
+        "tr": {"th", "td"},
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.table = None
+        self.slots = 0
+
+    def handle_starttag(self, tag, attrs):
+        parent = self.stack[-1]["tag"] if self.stack else None
+        allowed = self.INLINE if parent in self.CONTENT else self.CHILDREN.get(parent, ())
+        if tag not in allowed or len(self.stack) >= 16:
+            raise ValueError
+        node = {"tag": tag, "children": []}
+        if tag == "table":
+            if self.table is not None:
+                raise ValueError
+            self.table = node
+        elif tag not in ("style", "div"):
+            self.stack[-1]["children"].append(node)
+        if tag in ("th", "td"):
+            self.cell(node, dict(attrs))
+        if tag != "br":
+            self.stack.append(node)
+
+    def cell(self, node, attrs):
+        for key in ("rowspan", "colspan"):
+            if key in attrs:
+                value = attrs[key] or ""
+                if not re.fullmatch(r"[1-9][0-9]{0,2}", value):
+                    raise ValueError
+                node[key] = int(value)
+        self.slots += node.get("rowspan", 1) * node.get("colspan", 1)
+        if self.slots > 10_000:
+            raise ValueError
+        if attrs.get("scope") in ("row", "col", "rowgroup", "colgroup"):
+            node["scope"] = attrs["scope"]
+
+    def handle_startendtag(self, tag, attrs):
+        if tag != "br":
+            raise ValueError
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack.pop()["tag"] != tag:
+            raise ValueError
+
+    def handle_data(self, data):
+        parent = self.stack[-1] if self.stack else None
+        if parent and parent["tag"] in self.CONTENT:
+            parent["children"].append(data)
+        elif data.strip() and not (parent and parent["tag"] == "style"):
+            raise ValueError
+
+
+def stored_table(value):
+    # If a rich display cannot be represented faithfully, keep the existing
+    # plain-text fallback. A malformed output must not pause the whole preview.
+    try:
+        source = multiline(value)
+        if len(source) > 1_000_000 or "<table" not in source.lower():
+            return None
+        reader = TableReader()
+        reader.feed(source)
+        reader.close()
+        if reader.slots and not reader.stack:
+            return {"table": reader.table}
+    except (Problem, ValueError, AssertionError):
+        pass
+    return None
+
+
+def stored_display(data):
+    if "image/png" in data:
+        try:
+            encoded = "".join(multiline(data["image/png"]).split())
+            png = base64.b64decode(encoded, validate=True)
+            if png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") and len(png) >= 24:
+                width, height = struct.unpack(">II", png[16:24])
+                return {"png": encoded, "width": width, "height": height}
+        except (binascii.Error, ValueError, Problem):
+            pass
+    if "text/html" in data:
+        return stored_table(data["text/html"])
+    return None
+
+
 def stored_outputs(cells):
-    # Never send a rich MIME bundle to the editor. A PNG takes priority over
-    # the text representation of the same figure. Other results use plain text.
+    # Emit one representation per output, preserving adjacent stream order.
     for index, cell in enumerate(cells):
         if cell.get("cell_type") != "code":
             continue
         lines = []
         for output in cell.get("outputs", []):
             data = output.get("data", {})
-            if "image/png" in data:
-                try:
-                    encoded = "".join(multiline(data["image/png"]).split())
-                    png = base64.b64decode(encoded, validate=True)
-                    if png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") and len(png) >= 24:
-                        width, height = struct.unpack(">II", png[16:24])
-                        if lines:
-                            yield {"index": index, "text": "\n".join(lines)}
-                            lines.clear()
-                        yield {"index": index, "png": encoded, "width": width, "height": height}
-                        continue
-                except (binascii.Error, ValueError, Problem):
-                    pass
+            display = stored_display(data)
+            if display:
+                if lines:
+                    yield {"index": index, "text": "\n".join(lines)}
+                    lines.clear()
+                yield {"index": index, **display}
+                continue
             if output.get("output_type") == "error":
                 # A failed cell has neither a MIME bundle nor a stream. Keep
                 # its plain exception summary beside any preceding messages.
@@ -395,22 +597,61 @@ PART_SIZE = 6 * 1024 * 1024
 PREVIEW_LIMIT = 15 * 1024 * 1024
 
 
-def output_page(path, revision, part=0):
-    if type(part) is not int or part < 0:
-        raise Problem("Invalid output part.")
-    raw, _ = snapshot(path)
-    if version(raw) != revision:
-        raise Problem("The file changed on disk. Choose Reload & review to load the new outputs.")
-    _, book = validate(raw)
-    outputs = list(stored_outputs(book["cells"]))
-    data = json.dumps(outputs, ensure_ascii=True, separators=(",", ":"))
-    start = part * PART_SIZE
-    if start >= len(data):
-        raise Problem("Invalid output part.")
-    if len(data) <= PART_SIZE:
-        return {"revision": revision, "outputs": outputs}
-    end = start + PART_SIZE
-    return {"revision": revision, "outputPart": data[start:end], "more": end < len(data)}
+class OutputTransfer:
+    """Hold at most one multipart result. Every request still checks the selected file."""
+
+    def __init__(self):
+        self.pending = {}
+        self.expiry = None
+
+    def clear(self):
+        if self.expiry:
+            self.expiry.cancel()
+            self.expiry = None
+        self.pending.clear()
+
+    def keep(self, key, data):
+        # Closing the preview can abandon a transfer without another request.
+        # Bind the timer to this payload so it cannot evict a later transfer.
+        self.pending = {key: data}
+        self.expiry = Timer(30, self.pending.clear)
+        self.expiry.daemon = True
+        self.expiry.start()
+
+    def page(self, path, revision, part=0):
+        more = False
+        try:
+            if type(part) is not int or part < 0:
+                raise Problem("Invalid output part.")
+            raw, _ = snapshot(path)
+            if version(raw) != revision:
+                raise Problem(
+                    "The file changed on disk. Choose Reload & review to load the new outputs."
+                )
+            key = (path, revision)
+            start = part * PART_SIZE
+            end = start + PART_SIZE
+            data = self.pending.get(key) if part else None
+            cached = data is not None
+            if data is None:
+                self.clear()
+                _, book = validate(raw)
+                outputs = list(stored_outputs(book["cells"]))
+                data = json.dumps(outputs, ensure_ascii=True, separators=(",", ":"))
+                if len(data) <= PART_SIZE and not part:
+                    return {"revision": revision, "outputs": outputs}
+            if start >= len(data):
+                raise Problem("Invalid output part.")
+            more = end < len(data)
+            if more and not cached:
+                self.keep(key, data)
+            return {"revision": revision, "outputPart": data[start:end], "more": more}
+        finally:
+            if not more:
+                self.clear()
+
+
+transfer = OutputTransfer()
 
 
 def preview(path, revision, sources, include_outputs):
@@ -421,7 +662,7 @@ def preview(path, revision, sources, include_outputs):
         or type(include_outputs) is not bool
     ):
         raise Problem("Invalid preview request.")
-    result = output_page(path, revision) if include_outputs else {"revision": revision}
+    result = transfer.page(path, revision) if include_outputs else {"revision": revision}
     if len(sources) > 1:
         # Each Pandoc process handles one cell. map preserves notebook order.
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -463,6 +704,21 @@ def tool(name, title, inputs, entry=False):
 
 
 STRING = {"type": "string"}
+EDITS = {"type": "array", "items": schema({"index": {"type": "integer"}, "text": STRING})}
+ORDER = {
+    "type": "array",
+    "items": {
+        "oneOf": [
+            schema(
+                {
+                    "op": {"type": "string", "enum": ["keep", "move", "copy"]},
+                    "index": {"type": "integer"},
+                }
+            ),
+            schema({"op": {"type": "string", "enum": ["insert"]}, "text": STRING}),
+        ]
+    },
+}
 TOOLS = [
     tool(
         "open_notebook",
@@ -499,19 +755,20 @@ TOOLS = [
     tool(
         "save_notebook_markdown",
         "Save edited Markdown cells in this notebook",
-        {
-            "revision": STRING,
-            "edits": {
-                "type": "array",
-                "items": schema({"index": {"type": "integer"}, "text": STRING}),
-            },
-        },
+        {"revision": STRING, "edits": EDITS},
+    ),
+    tool(
+        "arrange_notebook_cells",
+        "Save cell moves, copies, new Markdown and pending prose in this notebook",
+        {"revision": STRING, "edits": EDITS, "order": ORDER},
     ),
 ]
 
 
 def call(params):
     name = params.get("name")
+    if name != "read_preview_part":
+        transfer.clear()
     args = params.get("arguments", {})
     if name == "open_notebook":
         file = args.get("file", {})
@@ -550,9 +807,13 @@ def call(params):
     elif name == "preview_notebook" and set(args) == {"revision", "sources", "includeOutputs"}:
         data = preview(path, args["revision"], args["sources"], args["includeOutputs"])
     elif name == "read_preview_part" and set(args) == {"revision", "part"} and args["part"] >= 1:
-        data = output_page(path, args["revision"], args["part"])
+        data = transfer.page(path, args["revision"], args["part"])
     elif name == "save_notebook_markdown" and set(args) == {"revision", "edits"}:
-        data = {"revision": save(path, args["revision"], args["edits"])}
+        data = save(path, args["revision"], args["edits"])
+    elif name == "arrange_notebook_cells" and set(args) == {"revision", "edits", "order"}:
+        if not isinstance(args["edits"], list) or not isinstance(args["order"], list):
+            raise Problem("Invalid cell operation.")
+        data = save(path, args["revision"], args["edits"], args["order"])
     else:
         raise Problem("Unknown command or invalid arguments.")
     return {"content": [], "_meta": data}

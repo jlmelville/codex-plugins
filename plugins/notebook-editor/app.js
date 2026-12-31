@@ -31,33 +31,50 @@
     return result._meta;
   }
   const documentFile = new NotebookFile(call, notebook, preview, refreshContext);
+  const added = new Set();
+  documentFile.organizer = mountOrganizer(documentFile, { begin, arrange, finish });
 
   function refreshContext(data) {
-    const rows = document.querySelectorAll('#cells details');
+    const rows = document.querySelectorAll('#cells .context');
     let index = 0;
     for (const row of data.cells) {
       if (row.kind === 'markdown') continue;
       const previous = rows[index++];
       const next = addContext(row, data.language);
       next.hidden = previous.hidden;
-      next.open = previous.open;
+      next.querySelector('details').open = previous.querySelector('details').open;
       previous.replaceWith(next);
     }
   }
 
+  function numberRow(row, index) {
+    const number = row.querySelector('.number');
+    row.dataset.cell = index + 1;
+    number.textContent = index + 1;
+    number.title = 'Select cell ' + (index + 1) + ' for cell commands';
+    number.setAttribute('aria-label', 'Select cell ' + (index + 1));
+  }
+
+  function entry(kind, data) {
+    const row = document.createElement(kind);
+    row.className = 'entry';
+    const tag = document.createElement('button');
+    tag.type = 'button';
+    tag.className = 'number';
+    tag.setAttribute('aria-pressed', 'false');
+    row.append(tag, $('#separator').content.cloneNode(true));
+    numberRow(row, data.index);
+    row.querySelector('[data-action=cut]').disabled = !data.movable;
+    return row;
+  }
+
   function addMarkdown(data) {
-    const number = data.index + 1,
-      row = document.createElement('article');
+    const row = entry('article', data);
     const cell = { row, index: data.index, id: data.id, saved: data.text.replace(/\r\n?/g, '\n') };
     cell.opened = cell.saved;
-    const tag = document.createElement('span'),
-      host = document.createElement('div');
-    tag.className = 'number';
-    tag.textContent = number;
-    tag.title = 'Notebook cell ' + number;
+    const host = document.createElement('div');
     host.className = 'cell';
-    row.dataset.cell = number;
-    row.append(tag, host);
+    row.append(host);
     const readOnly = !writable || !data.editable;
     if (!data.editable) {
       const label = document.createElement('span');
@@ -72,13 +89,13 @@
       extensions: [
         cm.state.EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),
-        EditorView.contentAttributes.of({
-          'aria-label': 'Markdown cell ' + number,
+        EditorView.contentAttributes.of(() => ({
+          'aria-label': 'Markdown cell ' + (cell.index + 1),
           spellcheck: 'false',
           autocorrect: 'off',
           autocapitalize: 'off',
           autocomplete: 'off'
-        }),
+        })),
         EditorView.lineWrapping,
         rmdSyntax.source,
         placeholder('Write Markdown…'),
@@ -109,28 +126,31 @@
     return row;
   }
   function addContext(data, language) {
-    const row = document.createElement('details'),
+    const row = entry('div', data),
+      details = document.createElement('details'),
       label = document.createElement('summary');
     const code = document.createElement('pre');
     const lines = data.text.split('\n').length;
     label.textContent =
-      'Cell ' +
-      (data.index + 1) +
-      (data.kind === 'code' ? ' · Code' : ' · Raw') +
+      (data.kind === 'code' ? 'Code' : 'Raw') +
       ' · ' +
       lines +
       (lines === 1 ? ' line' : ' lines') +
       ' · Read only';
     rmdSyntax.code(code, data.text, data.kind === 'code' ? language : '');
-    row.append(label, code);
-    row.hidden = true;
+    if (data.outputs)
+      label.textContent += ' · ' + data.outputs + (data.outputs === 1 ? ' output' : ' outputs');
+    details.append(label, code);
+    row.classList.add('context');
+    row.append(details);
+    row.hidden = !$('#context').checked;
     return row;
   }
   $('#context').onchange = (event) => {
     const main = $('main');
     const first = main.scrollTop > 0 ? firstVisibleCell() : null;
     const top = first?.row.getBoundingClientRect().top;
-    for (const row of document.querySelectorAll('#cells details'))
+    for (const row of document.querySelectorAll('#cells .context'))
       row.hidden = !event.target.checked;
     if (first) main.scrollTop += first.row.getBoundingClientRect().top - top;
   };
@@ -150,26 +170,128 @@
       );
   };
 
+  function updateSummary() {
+    $('#empty').hidden = cells.size > 0;
+    $('#summary').textContent =
+      cells.size + (cells.size === 1 ? ' Markdown cell' : ' Markdown cells');
+  }
+  function updateNavigation(arranging = false) {
+    const disabled = arranging || !cells.size;
+    $('#find').disabled = $('#outline').disabled = $('#review').disabled = disabled;
+  }
+  function updateTools(data) {
+    updateSummary();
+    $('#context').closest('label').hidden = cells.size === data.cells.length;
+    updateNavigation();
+    $('nav').hidden = false;
+    $('#preview').disabled = false;
+    documentFile.opened(data);
+  }
+
+  let showingCode;
+  function begin(node) {
+    showingCode = $('#context').checked;
+    $('#context').checked = true;
+    const top = node?.getBoundingClientRect().top;
+    for (const id of ['find', 'outline', 'review']) {
+      const button = $('#' + id);
+      if (button.matches('[aria-expanded=true],[aria-pressed=true]')) button.click();
+    }
+    for (const row of document.querySelectorAll('#cells .context')) row.hidden = false;
+    updateNavigation(true);
+    $('#context').disabled = $('#back').disabled = true;
+    if (node) $('main').scrollTop += node.getBoundingClientRect().top - top;
+  }
+
+  function mountRow(row, index) {
+    const data = { ...row, index };
+    if (row.kind !== 'markdown') {
+      row.node = addContext(data, documentFile.data.language);
+      row.node.hidden = false;
+      return;
+    }
+    row.node = addMarkdown(data);
+    row.cell = cells.get(index);
+    if (row.base !== undefined) row.cell.saved = row.base;
+    added.add(row.cell);
+  }
+
+  // The source and preview use the proposed positions. Each row keeps a
+  // separate disk index for copying outputs without reading them into JS again.
+  function arrange(rows) {
+    const list = document.createDocumentFragment();
+    cells.clear();
+    dirty.clear();
+    for (const [index, row] of rows.entries()) {
+      if (!row.node) mountRow(row, index);
+      numberRow(row.node, index);
+      if (row.cell) {
+        row.cell.index = index;
+        cells.set(index, row.cell);
+        markCell(row.cell);
+        row.cell.view.dispatch({});
+      }
+      list.append(row.node);
+    }
+    $('#cells').replaceChildren(list);
+    updateSummary();
+    if (activeCell && cells.get(activeCell.index) !== activeCell) activeCell = null;
+    preview.arrange(rows);
+  }
+
+  function commitRows(rows, result) {
+    const data = { ...documentFile.data, revision: result.revision, cells: [] };
+    revision = result.revision;
+    for (const [index, row] of rows.entries()) {
+      const { kind, editable, movable, outputs, cell } = row;
+      const text = cell ? cell.view.state.doc.toString() : row.text;
+      const id = result.ids[index];
+      data.cells.push({ kind, editable, movable, outputs, text, index, id });
+      if (cell) {
+        cell.id = id;
+        cell.saved = text;
+        markCell(cell);
+      }
+    }
+    notebook.arranged([...cells.values()].filter((cell) => added.has(cell)));
+    alertUser('');
+    updateTools(data);
+    preview.reloaded();
+  }
+
+  function finish(rows, result, changed) {
+    if (result) commitRows(rows, result);
+    else if (changed) arrange(rows);
+    const kept = new Set(cells.values());
+    for (const cell of added) if (!kept.has(cell)) cell.view.destroy();
+    notebook.retain(kept);
+    added.clear();
+    for (const { node, movable } of rows) {
+      node.classList.remove('chosen', 'cut', 'current');
+      node.querySelector('.number').setAttribute('aria-pressed', 'false');
+      node.querySelector('[data-action=cut]').disabled = !movable;
+      for (const action of node.querySelectorAll('[data-action^=paste]')) action.hidden = true;
+      node.hidden = node.classList.contains('context') && !showingCode;
+    }
+    $('#context').checked = showingCode;
+    $('#context').disabled = false;
+    $('#back').disabled = !outline.hasTrail();
+    updateNavigation();
+    documentFile.update();
+  }
+
   async function load(file) {
     $('#name').textContent = $('#name').title = file.name;
     document.title = file.name + ' · Notebook Editor';
     try {
       const data = await call('read_notebook_cells', {});
       revision = data.revision;
-      writable = data.writable && data.cells.some((c) => c.editable);
+      writable = data.writable;
       const rows = document.createDocumentFragment();
       for (const c of data.cells)
         rows.append(c.kind === 'markdown' ? addMarkdown(c) : addContext(c, data.language));
       $('#cells').append(rows);
-      $('#empty').hidden = cells.size > 0;
-      $('#outline').disabled = cells.size === 0;
-      $('#summary').textContent =
-        cells.size + (cells.size === 1 ? ' Markdown cell' : ' Markdown cells');
-      $('#context').closest('label').hidden = cells.size === data.cells.length;
-      $('#find').disabled = $('#review').disabled = !cells.size;
-      $('nav').hidden = false;
-      $('#preview').disabled = false;
-      documentFile.opened(data);
+      updateTools(data);
     } catch (error) {
       $('#status').textContent = 'Could not open';
       alertUser(error.message);

@@ -18,15 +18,20 @@ The editor highlights Python and R when the notebook declares the language.
 **Ctrl+Home** and **Ctrl+End** move between the ends of the notebook.
 The editor never runs cells or fetches remote assets.
 
-Choose **Preview** for a live view beside your Markdown. Narrow tabs stack
-the panes. Scroll the source or move the caret to follow along. You can also
+Choose **Preview** for a live view beside your Markdown. You can start
+reading as each batch of Markdown appears. **Live** means the stored results
+have been placed alongside the text. Narrow tabs stack the panes.
+Scroll the source or move the caret to follow along. You can also
 scroll the preview on its own. Edits appear after a short pause, even before
 you save. Inline and display math use native MathML. Click a stored PNG plot
 to enlarge it, scroll through tall figures and press Escape to close.
 Expand **Text output** to read consecutive messages and stored error
-summaries from the same cell.
-Plots and results reflect the last notebook run. HTML outputs,
-interactive widgets, SVG and linked images are omitted. Links are inert.
+summaries from the same cell. Plots and results reflect the last notebook run.
+
+Stored tables such as pandas DataFrames appear inline with captions, grouped
+headers and merged cells. Scroll a wide table sideways. The preview uses its
+own styling. For a table you want to edit as prose, use a pipe table in a
+Markdown cell. Printing a pipe table from code produces plain text.
 
 Double-click a word in the preview to put the caret at the same word in
 the Markdown source. This uses the last render's source positions. During
@@ -38,6 +43,42 @@ Choose **Save** or press **⌘S** or **Ctrl+S**. Wait for **Saved** before closi
 Save writes all edited Markdown cells. Unsaved changes live only in the
 open tab. A [replacement across cells](../../README.md#find-and-replace)
 can be undone as a single edit.
+
+## Arrange whole cells
+
+Hover over a cell to see buttons on its lower edge. Click its number
+or press **Escape** in Markdown to select the whole cell. **Cells** also
+starts selection and temporarily shows code and raw cells. Shift-click
+numbers for a range or ⌘/Ctrl-click to select individual cells.
+
+With the cell number focused, use the arrow keys to choose a destination.
+Hold Shift to extend a selection. **Enter** returns to Markdown editing
+or expands and collapses code. Letter shortcuts only act on the number.
+
+| Key               | Action                                      |
+| ----------------- | ------------------------------------------- |
+| X / C             | Cut / copy the selection within the notebook |
+| V / Shift+V       | Paste below / above                         |
+| A / B             | Add Markdown above / below and start typing |
+| Z / Shift+Z       | Undo / redo the arrangement                  |
+
+Cut leaves the originals in place until you paste. Escape cancels a pending
+cut. Copies include stored outputs and attachments. Large plots can make the
+saved notebook substantially larger. Protected cells can
+be copied but cannot be cut. You can edit pasted Markdown independently.
+
+The source and preview show the proposed order. **Save cells** or ⌘/Ctrl+S
+writes it together with pending Markdown edits. **Discard arrangement**
+removes new and copied cells and restores the order, keeping edits to the
+originals. Copy any new text you need before discarding. After saving you
+can still undo prose edits, but the arrangement is final. Find, Outline,
+Review and Reload become available again when you leave cell selection.
+
+If the notebook changes on disk while you arrange cells, **Save cells**
+stops and keeps the draft open. Use **Copy edits** to copy any new writing
+before choosing **Discard arrangement**. Then choose **Reload & review**
+or reopen the file if it has no Markdown cells. Repeat the moves or copies
+against the latest notebook.
 
 ## Working alongside another editor
 
@@ -100,7 +141,7 @@ Click a fold, jump to a cell or use Find to reveal text.
 Use **Save** to write changed Markdown. Nothing in Review stages, commits
 or runs code. Whole cells added or removed since the commit appear in a
 separate list for inspection. A new cell uses the text at open for its
-own review. The editor preserves cell order, types, IDs and outputs.
+own review. Ordinary Markdown saves preserve cell order, types, IDs and outputs.
 
 The read-only Git helper uses the path supplied by the desktop and reads
 the local HEAD blob without fetching or applying text filters. It compares
@@ -111,21 +152,30 @@ above 128 MiB or review replies above 12 MiB use the text at open instead.
 
 The desktop file tab supplies the absolute path to app-only local tools.
 The interface gets cell IDs, sources, types, positions, editability and a
-file revision. Opening Preview requests the stored PNGs and plain text.
+file revision. Opening Preview requests stored PNGs, tables and plain text.
 Large results travel in parts so even a single PNG can exceed the
-desktop's 16 MiB reply limit. The helper checks the same file revision
-for every part. Markdown is rendered in separate batches. If a batch
+desktop's 16 MiB reply limit. The helper prepares the results once per
+transfer and checks the file revision again for every part. It retains at
+most one multipart result in memory, releasing it on completion, another
+operation or after 30 seconds. It can rebuild an expired result from the
+same file revision. Markdown is rendered in separate batches. If a batch
 expands beyond the reply limit, the editor retries with fewer cells. A
 single oversized cell pauses preview without blocking edits or saves.
 Subsequent edits send just changed Markdown cells for rendering.
 
-On save the interface submits only the edited Markdown sources and the
+On **Save** the interface submits only the edited Markdown sources and the
 last revision. The local helper
 rejects stale revisions, non-Markdown cells, locked cells, duplicate
 indices and paths supplied in arguments. It preserves the original file
 bytes outside the changed source values. It does not reserialize the
 notebook. Within a changed source it keeps the string or list form and
 may rewrap list entries at line boundaries.
+
+**Save cells** also sends a list of original cell positions and operations.
+The helper checks that every original is retained exactly once. It takes
+code, raw content, metadata and outputs directly from the selected file.
+Moving preserves the cell ID. Copies receive fresh IDs when the originals
+have IDs. New Markdown cells get IDs in notebooks using format 4.5 or later.
 
 This helper writes directly to the selected file. It requires an owned,
 writable, regular UTF-8 notebook in a writable folder. Avoid symlinks and
@@ -166,11 +216,17 @@ Restart the desktop app after installing Pandoc.
 The helper passes Markdown on standard input with Pandoc's sandbox enabled.
 The plugin's own `literal.lua` filter treats raw HTML as text. The UI keeps
 only selected prose and MathML elements and attributes. Only stored PNGs
-can supply images. No browser libraries or fonts are downloaded. Opening
-Preview can take longer on notebooks with many Markdown cells or large
-results. The helper renders up to four Markdown cells concurrently and
-rereads the notebook for each additional part so it can detect changes
-without keeping a file cache.
+can supply images. No browser libraries or fonts are downloaded.
+
+For an HTML output containing one text table, the helper extracts the
+structure and values with Python's standard library. The preview builds
+fresh table elements. Notebook CSS, scripts, external links and widgets
+are omitted. Unsupported displays and tables above 1,000,000 input characters
+or 10,000 cells counting spans use **Text output** when a plain-text
+alternative exists.
+
+The helper renders up to four Markdown cells concurrently. For large results
+it [checks the notebook on disk](#how-saving-works) before sending each part.
 
 The template lists the scripts in load order. The session holds the cells
 and file revision. The application connects Find, Review and Preview to one

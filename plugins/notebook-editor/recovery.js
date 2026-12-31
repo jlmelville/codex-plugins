@@ -85,6 +85,7 @@ class NotebookFile {
   }
 
   opened(data) {
+    this.data = data;
     this.layout = notebookLayout(data.cells);
     this.update();
     $('#status').textContent = writable ? 'Ready' : 'Read only';
@@ -94,16 +95,22 @@ class NotebookFile {
     return Array.from(cells.values()).every((cell) => review.matches(cell.view.state, 'disk'));
   }
 
+  pending() {
+    return this.reviewing || !!dirty.size || this.organizer.changed;
+  }
+
   update() {
     const busy = !!transferring;
-    const pending = this.reviewing || !!dirty.size;
+    const pending = this.pending();
     document.body.classList.toggle('pending', pending);
     const locked = busy || this.blocked || !writable;
-    $('#save').disabled = locked || !pending;
+    $('#save').disabled = locked || !pending || this.organizer.cutting;
+    $('#save span').textContent = this.organizer.changed ? 'Save cells' : 'Save';
     $('#checkpoint').disabled = locked || pending;
-    $('#reload').disabled = busy || !writable;
+    $('#reload').disabled = busy || !writable || !cells.size || this.organizer.active;
     $('#copyDraft').hidden = !dirty.size;
     $('#preview').disabled = busy && $('#pane').hidden;
+    $('#organize').disabled = locked || this.reviewing;
     $('#status').textContent = this.status();
   }
 
@@ -111,6 +118,7 @@ class NotebookFile {
     if (transferring) return transferring;
     if (!writable) return 'Read only';
     if (this.blocked) return 'Check disk';
+    if (this.organizer.changed) return dirty.size ? 'Order + prose unsaved' : 'Order unsaved';
     if (this.reviewing) {
       const ready = this.resolved();
       const warning = ready ? '' : 'Choose which text to keep before saving.';
@@ -186,6 +194,7 @@ class NotebookFile {
       markCell(cell);
     }
     this.refreshContext(data);
+    this.data = data;
     revision = data.revision;
     this.blocked = false;
     this.reviewing = !!dirty.size;
@@ -195,17 +204,35 @@ class NotebookFile {
     alertUser('');
   }
 
+  edits() {
+    return [...dirty].map((index) => ({
+      index,
+      text: cells.get(index).view.state.doc.toString()
+    }));
+  }
+
+  async saveOrder(order) {
+    transferring = 'Saving cells…';
+    this.update();
+    try {
+      const edits = this.edits().filter(({ index }) => order[index].op !== 'insert');
+      return await this.call('arrange_notebook_cells', { revision, edits, order });
+    } finally {
+      transferring = '';
+      this.update();
+    }
+  }
+
   async save() {
     if ($('#save').disabled) return;
+    if (this.organizer.changed) return this.organizer.save();
+    if (this.organizer.active) this.organizer.finish();
     if (this.reviewing && !this.resolved()) {
       this.notebook.showDisk();
       alertUser('Choose which text to keep before saving.');
       return;
     }
-    const edits = [...dirty].map((index) => ({
-      index,
-      text: cells.get(index).view.state.doc.toString()
-    }));
+    const edits = this.edits();
     transferring = 'Saving…';
     this.update();
     try {

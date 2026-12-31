@@ -189,14 +189,14 @@ function mountNotebook(reveal, call) {
     );
   }
 
-  // Whole cells can be inspected here. Writing is confined to the existing
-  // Markdown sources, including for a notebook whose structure has changed.
+  let removedCells = [];
   function cellChanges({ added, removed }) {
+    removedCells = removed;
     const total = added.length + removed.length;
     if (!total) return;
     structure.hidden = false;
     structure.textContent = total + (total === 1 ? ' cell change' : ' cell changes');
-    panel.append('Cell structure is read only. New cells are compared with their text at open.');
+    panel.append('Review compares new Markdown cells with their initial text.');
     for (const index of added) {
       const cell = cells.get(index);
       cell.added = true;
@@ -214,6 +214,23 @@ function mountNotebook(reveal, call) {
       code.textContent = old.text;
       panel.append('\nRemoved Markdown cell ' + (old.index + 1) + ' in Git order', code);
     }
+  }
+  function arranged(inserted) {
+    if (!started) return;
+    for (const cell of inserted) {
+      cell.added = true;
+      cell.view.dispatch(review.start(cell.opened));
+      if (comparison.querySelector('[value=checkpoint]')) {
+        cell.view.dispatch(review.compare('checkpoint', cm.state.Text.empty));
+        cell.view.dispatch(review.compare(comparison.value));
+      }
+    }
+    panel.replaceChildren();
+    for (const tag of document.querySelectorAll('#cells .new-cell')) tag.remove();
+    const added = Array.from(cells.values())
+      .filter((cell) => cell.added)
+      .map((cell) => cell.index);
+    cellChanges({ added, removed: removedCells });
   }
   structure.onclick = () => {
     panel.hidden = !panel.hidden;
@@ -350,5 +367,9 @@ function mountNotebook(reveal, call) {
       if (cell) reveal(cell, last ? cell.view.state.doc.length : 0);
     }
   }
-  return { cellHistory, onEdit, expose, prepare, showDisk, leaveDisk };
+  function retain(kept) {
+    undoOrder = undoOrder.filter((entry) => kept.has(entry.cell));
+    if (!kept.has(lastEdited)) lastEdited = null;
+  }
+  return { retain, cellHistory, onEdit, expose, prepare, showDisk, leaveDisk, arranged };
 }

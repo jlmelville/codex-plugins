@@ -84,14 +84,19 @@ images and fonts. Page scripts stay off.
 ## Notebook Editor
 
 [**Notebook Editor**](plugins/notebook-editor/) edits Markdown cells in
-Jupyter `.ipynb` files. Preview shows your draft alongside equations and
-stored plots as you type. Review compares prose by cell ID with the last
-Git commit. Find searches across cells, including folded passages.
+Jupyter `.ipynb` files. Start reading the rendered text and equations
+while stored plots and tables load. Review compares prose by cell ID
+with the last Git commit. Find searches across cells, including folded
+passages.
 
 ![Notebook Editor with three Markdown cells beside the rendered equations and stored spiral plot](examples/notebook-editor.png)
 
-The editor never runs cells. Saving changes only the edited Markdown
-sources. Code, outputs and notebook metadata stay byte-for-byte intact.
+[Select a cell](plugins/notebook-editor/README.md#arrange-whole-cells)
+by its number to move or copy it within the notebook, including its stored
+outputs. Press **A** or **B** to write a new Markdown cell above or below.
+**Save cells** writes the new order and pending prose together. Ordinary
+**Save** changes only edited Markdown sources. Code stays read-only and
+the editor never runs cells.
 
 ## R Markdown Editor
 
@@ -189,7 +194,7 @@ viewer menu. See [opening HTML files](plugins/web-editor/README.md#open-a-page).
 
 ### Notebook Editor
 
-Open [try-me.ipynb](examples/try-me.ipynb). Preview needs [Pandoc](plugins/notebook-editor/README.md#requirements).
+Open a copy of [try-me.ipynb](examples/try-me.ipynb). Preview needs [Pandoc](plugins/notebook-editor/README.md#requirements).
 The example already contains its plot. You don't need Jupyter or a kernel.
 
 1. Choose **Preview** and click the spiral to enlarge it. Press **Escape**.
@@ -199,6 +204,9 @@ The example already contains its plot. You don't need Jupyter or a kernel.
    `orange` in the unchanged final cell.
 4. Press **⌘S** or **Ctrl+S**, wait for **Saved** and reopen the file.
    The new wording and the original plot should both be there.
+5. Open **Preview** and choose **Cells**. Click the number of the code cell
+   and press **C**, then **V**. A second spiral should appear. Choose **Undo**
+   to remove the copy or **Save cells** to keep it.
 
 ### R Markdown Editor
 

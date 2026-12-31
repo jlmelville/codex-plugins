@@ -1,5 +1,44 @@
-// Only Markdown strings are rendered. Stored plots are fetched once per snapshot
-// and never go back through the Markdown renderer, save path or undo history.
+// Stored outputs never enter the Markdown renderer, save path or undo history.
+// Build fresh DOM from the helper's table data. No markup parser, arbitrary
+// attributes, embedded URLs or notebook styles are needed here.
+const tableTags = new Set(
+  'table caption thead tbody tfoot tr th td i em b strong small code sub sup span br'.split(' ')
+);
+
+function tableNode(data) {
+  if (typeof data === 'string') return document.createTextNode(data);
+  if (!tableTags.has(data.tag)) throw Error('Unexpected table element.');
+  const element = document.createElement(data.tag);
+  for (const child of data.children) element.append(tableNode(child));
+  if (data.tag === 'th' || data.tag === 'td') {
+    if (data.rowspan) element.rowSpan = data.rowspan;
+    if (data.colspan) element.colSpan = data.colspan;
+    if (data.scope) element.scope = data.scope;
+    if (data.tag === 'td' && /^[+−-]?[\d,.]+(?:e[+-]?\d+)?%?$/i.test(element.textContent.trim()))
+      element.classList.add('numeric');
+  }
+  return element;
+}
+
+function storedTable(item) {
+  const scroller = document.createElement('div');
+  scroller.className = 'stored-table';
+  const table = tableNode(item.table);
+  if (!table.caption)
+    table.setAttribute('aria-label', 'Stored table from cell ' + (item.index + 1));
+  // Align the column titles with the first data row. Group labels span
+  // multiple columns and stay centered above them.
+  const first = table.tBodies[0]?.rows[0];
+  for (const row of table.tHead?.rows ?? []) {
+    if (row.cells.length !== first?.cells.length) continue;
+    for (const cell of row.cells) {
+      if (first.cells[cell.cellIndex].classList.contains('numeric')) cell.classList.add('numeric');
+    }
+  }
+  scroller.append(table);
+  return scroller;
+}
+
 // eslint-disable-next-line max-lines-per-function -- Per-tab scope for the nested handlers.
 function mountPreview(reveal, call) {
   const button = $('#preview'),
@@ -8,7 +47,8 @@ function mountPreview(reveal, call) {
   const paper = $('#rendered'),
     error = $('#previewError'),
     source = $('main');
-  let current = null;
+  let current = null,
+    order = null;
   const positions = new WeakMap();
   const theme = $('#theme'),
     refresh = $('#refresh');
@@ -127,6 +167,7 @@ function mountPreview(reveal, call) {
   zoom.onclose = () => zoom.replaceChildren();
 
   function output(item) {
+    if (item.table) return storedTable(item);
     if (!item.png) {
       const details = document.createElement('details');
       const label = document.createElement('summary'),
@@ -158,24 +199,75 @@ function mountPreview(reveal, call) {
     return figure;
   }
 
-  function layout(session, outputs) {
-    const rows = new Map();
+  function layout(session) {
+    const sections = [];
     for (const cell of cells.values()) {
-      const section = document.createElement('section');
+      const section = session.sections.get(cell) ?? document.createElement('section');
       section.dataset.cell = cell.index + 1;
       session.sections.set(cell, section);
-      rows.set(cell.index, [section]);
+      sections.push(section);
     }
-    let plots = 0;
-    for (const item of outputs) {
+    paper.replaceChildren(...sections);
+    if (session.outputs) insertOutputs(session);
+  }
+
+  // Keep the Markdown nodes in place, including any text selection. The
+  // helper and the draft arrangement both supply outputs in notebook order.
+  function insertOutputs(session) {
+    const sections = [...paper.children];
+    let plots = 0,
+      tables = 0,
+      next = 0;
+    for (const item of orderedOutputs(session.outputs)) {
       if (item.png) plots++;
-      if (!rows.has(item.index)) rows.set(item.index, []);
-      rows.get(item.index).push(output(item));
+      if (item.table) tables++;
+      while (next < sections.length && Number(sections[next].dataset.cell) <= item.index + 1)
+        next++;
+      paper.insertBefore(output(item), sections[next] ?? null);
     }
-    const ordered = [...rows.keys()].sort((a, b) => a - b);
-    paper.replaceChildren(...ordered.flatMap((index) => rows.get(index)));
-    session.label =
-      'Live' + (plots ? ' · ' + plots + (plots === 1 ? ' stored plot' : ' stored plots') : '');
+    const counts = ['Live'];
+    if (plots) counts.push(plots + (plots === 1 ? ' stored plot' : ' stored plots'));
+    if (tables) counts.push(tables + (tables === 1 ? ' table' : ' tables'));
+    session.label = counts.join(' · ');
+  }
+
+  // A plot above a passage can be taller than the viewport. Images already
+  // have intrinsic sizes, so the passage can be restored before the next paint.
+  function showOutputs(session, outputs) {
+    const edge = pane.getBoundingClientRect().top;
+    const anchor =
+      pane.scrollTop > 0 &&
+      [...paper.children].find((section) => section.getBoundingClientRect().bottom > edge);
+    const before = anchor && anchor.getBoundingClientRect().top;
+    session.outputs = outputs;
+    insertOutputs(session);
+    if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - before;
+  }
+
+  function orderedOutputs(outputs) {
+    if (!order) return outputs;
+    const byCell = new Map();
+    for (const item of outputs) {
+      if (!byCell.has(item.index)) byCell.set(item.index, []);
+      byCell.get(item.index).push(item);
+    }
+    return order.flatMap((row, index) =>
+      (byCell.get(row.index) ?? []).map((item) => ({ ...item, index }))
+    );
+  }
+
+  function arrange(rows) {
+    order = rows;
+    const session = current;
+    if (!session) return;
+    session.caret = session.edited = null;
+    const kept = new Set(cells.values());
+    for (const cell of session.sections.keys()) if (!kept.has(cell)) session.sections.delete(cell);
+    for (const cell of session.pending) if (!kept.has(cell)) session.pending.delete(cell);
+    for (const cell of kept) if (!session.sections.has(cell)) session.pending.add(cell);
+    layout(session);
+    info.textContent = session.label;
+    if (session.pending.size) schedule(session);
   }
 
   async function loadOutputs(session) {
@@ -186,23 +278,22 @@ function mountPreview(reveal, call) {
     while (page.outputPart !== undefined) {
       parts.push(page.outputPart);
       if (!page.more) break;
-      info.textContent = 'Loading stored plots…';
       page = await call('read_preview_part', { revision: result.revision, part: parts.length });
       if (session !== current) return;
     }
-    layout(session, result.outputs ?? JSON.parse(parts.join('')));
+    showOutputs(session, result.outputs ?? JSON.parse(parts.join('')));
   }
 
   // Keep stored plots out of the Markdown budget. Retry oversized batches
   // from the same source offset, preserving cell order across replies.
-  async function renderSources(session, sources) {
-    const html = [];
-    let count = 16;
-    while (html.length < sources.length) {
-      const group = sources.slice(html.length, html.length + count);
+  async function renderSources(session, batch) {
+    let offset = 0,
+      count = 16;
+    while (offset < batch.length) {
+      const group = batch.slice(offset, offset + count);
       const result = await call('preview_notebook', {
         revision,
-        sources: group,
+        sources: group.map((cell) => cell.view.state.doc.toString()),
         includeOutputs: false
       });
       if (session !== current) return;
@@ -211,37 +302,35 @@ function mountPreview(reveal, call) {
         continue;
       }
       if (result.html?.length !== group.length) throw Error('Incomplete Markdown preview.');
-      html.push(...result.html);
+      group.forEach((cell, i) => {
+        if (!session.pending.has(cell))
+          session.sections.get(cell)?.replaceChildren(markdown(result.html[i]));
+      });
+      offset += group.length;
     }
-    return html;
   }
 
   async function render(session) {
     if (session !== current || session.busy) return;
     session.busy = true;
     refresh.disabled = true;
-    const initial = !session.label;
     const batch = [...session.pending];
     session.pending.clear();
-    const sources = batch.map((c) => c.view.state.doc.toString());
     try {
-      const html = await renderSources(session, sources);
+      await renderSources(session, batch);
       if (session !== current) return;
-      if (initial) {
+      follow(session.edited);
+      session.edited = null;
+      if (!session.outputs) {
+        info.textContent = session.label = 'Loading stored outputs…';
         await loadOutputs(session);
         if (session !== current) return;
       }
-      batch.forEach((cell, i) => {
-        if (!session.pending.has(cell))
-          session.sections.get(cell).replaceChildren(markdown(html[i]));
-      });
       info.textContent = session.label;
       error.hidden = true;
-      follow(session.edited);
-      session.edited = null;
     } catch (err) {
       if (session !== current) return;
-      for (const c of batch) session.pending.add(c);
+      for (const cell of batch.filter((c) => session.sections.has(c))) session.pending.add(cell);
       info.textContent = 'Preview paused';
       error.textContent = err.message + ' Use Refresh to retry.';
       error.hidden = false;
@@ -341,7 +430,8 @@ function mountPreview(reveal, call) {
     clearTimeout(current?.timer);
     error.hidden = true;
     info.textContent = 'Rendering…';
-    current = { sections: new Map(), pending: new Set(cells.values()) };
+    current = { label: info.textContent, sections: new Map(), pending: new Set(cells.values()) };
+    layout(current);
     render(current);
   }
   refresh.onclick = startPreview;
@@ -361,9 +451,10 @@ function mountPreview(reveal, call) {
     startPreview();
   };
   function reloaded() {
+    order = null;
     if (!current) return;
     paper.replaceChildren();
     startPreview();
   }
-  return { changed, follow, reloaded };
+  return { changed, follow, reloaded, arrange };
 }

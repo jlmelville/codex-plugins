@@ -35,7 +35,9 @@ function notebookLocations() {
     const entries = [];
     for (const cell of cells.values()) {
       const doc = cell.view.state.doc;
-      if (cache.get(cell)?.doc !== doc) cache.set(cell, { doc, entries: cellLocations(cell) });
+      const cached = cache.get(cell);
+      if (cached?.doc !== doc || cached.index !== cell.index)
+        cache.set(cell, { doc, index: cell.index, entries: cellLocations(cell) });
       entries.push(...cache.get(cell).entries);
     }
     return entries;
@@ -81,5 +83,5 @@ function mountOutline(reveal) {
       if (!panel.hidden) picker.changed(change, cell);
     } else if (!panel.hidden && (change.selectionSet || change.focusChanged)) picker.locate();
   }
-  return { onEdit };
+  return { onEdit, hasTrail: () => !!trail.length };
 }

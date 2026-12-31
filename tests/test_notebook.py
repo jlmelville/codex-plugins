@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = json.loads((ROOT / ".agents/plugins/marketplace.json").read_bytes())
@@ -37,6 +37,37 @@ FIXTURE = r"""{
 
 
 class TestPreviewBudget(unittest.TestCase):
+    def test_output_transfer_reuses_work_but_checks_each_part(self):
+        plugin = runpy.run_path(str(PLUGIN / "server.py"))
+        transfer = plugin["transfer"]
+        self.addCleanup(transfer.clear)
+        book = json.loads(FIXTURE)
+        text = "A long result. " * 30
+        book["cells"][1]["outputs"] = [{"output_type": "stream", "text": text}]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "result.ipynb"
+            path.write_text(json.dumps(book))
+            version = plugin["version"](path.read_bytes())
+            state = transfer.page.__globals__
+            extract = Mock(wraps=plugin["stored_outputs"])
+            with patch.dict(state, PART_SIZE=100, stored_outputs=extract):
+                parts = []
+                while True:
+                    page = transfer.page(path, version, len(parts))
+                    parts.append(page["outputPart"])
+                    if not page["more"]:
+                        break
+                self.assertGreater(len(parts), 1)
+                self.assertEqual(json.loads("".join(parts)), [{"index": 1, "text": text}])
+                extract.assert_called_once()
+                self.assertFalse(transfer.pending)
+
+                transfer.page(path, version)
+                path.write_text(json.dumps(book) + "\n")
+                with self.assertRaisesRegex(plugin["Problem"], "changed on disk"):
+                    transfer.page(path, version, 1)
+                self.assertFalse(transfer.pending)
+
     def test_budget_includes_escaped_markdown_and_stored_output(self):
         # Simulate Pandoc expansion with a small byte limit. Non-ASCII text
         # takes six bytes per character in the server's ASCII JSON lines.
@@ -134,6 +165,55 @@ class TestNotebook(unittest.TestCase):
         self.assertEqual(result["_meta"]["cells"][0]["text"], "One α")
         self.assertFalse(result["_meta"]["cells"][4]["editable"])
         self.assertEqual(self.file.read_bytes(), self.raw)
+
+    def test_arrange_preserves_original_tokens_and_only_rekeys_copies(self):
+        # A nested ID, escapes, BOM and CRLF distinguish splicing from reserialization.
+        raw = self.raw.replace(b'"nbformat_minor":2', b'"nbformat_minor":5')
+        for i in range(1, 6):
+            raw = raw.replace(b'{"cell_type":', b'{"id":"c%d","cell_type":' % i, 1)
+        raw = raw.replace(b'{"id":"c1",', b'{"extra":{"id":"nested"},"id":"c1",')
+        self.file.write_bytes(raw)
+        before = json.loads(raw)["cells"]
+        order = [
+            {"op": "move", "index": 5},
+            {"op": "insert", "text": "New ✨"},
+            {"op": "copy", "index": 1},
+            *({"op": "keep", "index": i} for i in range(5)),
+        ]
+        request = {"revision": self.tool()["_meta"]["revision"], "edits": [], "order": order}
+        result = self.tool("arrange_notebook_cells", request)["_meta"]
+        saved = self.file.read_bytes()
+        rows = json.loads(saved)["cells"]
+        self.assertEqual(len(set(result["ids"])), len(order))
+        self.assertEqual([c["id"] for c in rows], result["ids"])
+        self.assertEqual(rows[0], before[5])
+        self.assertEqual(rows[1]["source"], "New ✨")
+        self.assertEqual(rows[2], {**before[1], "id": rows[2]["id"]})
+        self.assertEqual(rows[3:], before[:5])
+        self.assertIn(
+            raw[raw.index(b'{"metadata":{"source"') : raw.index(b',\r\n   {"id":"c5"')], saved
+        )
+        self.assertTrue(saved.startswith(raw[: raw.index(b"[") + 1]))
+        self.assertTrue(saved.endswith(raw[raw.index(b"\r\n ],") :]))
+        self.assertTrue(self.tool("arrange_notebook_cells", request)["isError"])
+        self.assertEqual(self.file.read_bytes(), saved)
+
+    def test_arrange_rejects_deletion_injected_code_and_locked_moves(self):
+        base = [{"op": "keep", "index": i} for i in range(6)]
+        revision = self.tool()["_meta"]["revision"]
+        for order in [
+            base[:-1],
+            base + [base[0]],
+            base + [{"op": "copy", "index": True}],
+            base + [{"op": "copy", "index": 1, "outputs": []}],
+            base + [{"op": "insert", "text": "code", "cell_type": "code"}],
+            [{"op": "move", "index": 4}, *base[:4], base[5]],
+            list(reversed(base)),
+        ]:
+            with self.subTest(order=order):
+                args = {"revision": revision, "edits": [], "order": order}
+                self.assertTrue(self.tool("arrange_notebook_cells", args)["isError"])
+                self.assertEqual(self.file.read_bytes(), self.raw)
 
     def test_preview_after_reinstall(self):
         # Codex can delete the server's working directory while a tab is open.

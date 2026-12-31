@@ -82,6 +82,16 @@
             <path d="m10 10 4.5 4.5" /></svg
           >Find
         </button>
+        <button
+          type="button"
+          id="organize"
+          aria-pressed="false"
+          aria-controls="organizer"
+          title="Select whole cells (Escape in Markdown)"
+          disabled
+        >
+          Cells
+        </button>
         <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
           Review
         </button>
@@ -112,6 +122,13 @@
         <button type="button" id="save" disabled><span>Save</span><kbd>⌘S</kbd></button>
       </div>
     </header>
+    <div id="organizer" hidden>
+      <span id="clipboardNote" role="status"></span>
+      <span class="key-hint">X cut · C copy · V paste · A/B insert · Enter edit</span>
+      <button type="button" id="undoCells" title="Undo cell arrangement (Z)">Undo</button>
+      <button type="button" id="redoCells" title="Redo cell arrangement (Shift+Z)">Redo</button>
+      <button type="button" id="cancelCells">Done</button>
+    </div>
     <div id="reviewBar" hidden>
       <label
         >Compare with
@@ -314,6 +331,46 @@
         <div id="rendered"></div>
       </aside>
     </div>
+    <template id="separator">
+      <div class="cell-tools">
+        <button type="button" data-action="copy" title="Copy selected cells (C)">Copy</button>
+        <button type="button" data-action="cut" title="Cut selected cells (X)">Cut</button>
+        <button
+          type="button"
+          hidden
+          data-action="pasteBefore"
+          title="Paste above (Shift+V)"
+          aria-label="Paste above"
+        >
+          Paste ↑
+        </button>
+        <button
+          type="button"
+          hidden
+          data-action="pasteAfter"
+          title="Paste below (V)"
+          aria-label="Paste below"
+        >
+          Paste ↓
+        </button>
+        <button
+          type="button"
+          data-action="insertBefore"
+          title="Add Markdown above (A)"
+          aria-label="Add Markdown above"
+        >
+          + ↑
+        </button>
+        <button
+          type="button"
+          data-action="addMarkdown"
+          title="Add Markdown below (B)"
+          aria-label="Add Markdown below"
+        >
+          + Markdown
+        </button>
+      </div>
+    </template>
     <dialog id="zoom" aria-label="Stored plot. Click or press Escape to close."></dialog>
     <script>
       'use strict';
@@ -329,6 +386,7 @@
       /* find.js */
       /* preview.js */
       /* recovery.js */
+      /* arrange.js */
       /* locations.js */
       /* outline.js */
       /* app.js */
