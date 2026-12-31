@@ -96,9 +96,14 @@ sources. Code, outputs and notebook metadata stay byte-for-byte intact.
 ## R Markdown Editor
 
 [**R Markdown Editor**](plugins/rmd-editor/) lets you edit a local `.Rmd`
-file in Codex with the rendered document alongside it.
-Save to refresh the preview. Scroll through the source and the preview
-follows along. Double-click a word in the preview to jump to it in the source.
+file in Codex with the rendered document alongside it. Once the preview
+is open, prose, italics, bold and literal inline code update as you type
+in matching paragraphs. **Partial draft** means some edits need a full
+render. Other paragraphs keep updating. Typing never runs R.
+
+Save to run R again and refresh the whole preview. Scroll through the
+source and the preview follows along. Double-click a word in the preview
+to jump to it in the source.
 
 ![Highlighted R Markdown source beside its Quarto preview with an equation and plot](examples/rmd-editor.png)
 
@@ -110,9 +115,9 @@ follows along. Double-click a word in the preview to jump to it in the source.
   Both preview formats display equations offline using MathML.
 
 For a [pkgdown article](plugins/rmd-editor/README.md#which-preview-opens),
-the editor builds just that article with the site's styles. Other documents
-use Quarto. Editing and previewing run locally, with no npm install, CDN or
-separate preview server.
+the editor builds just that article and can reuse the site's theme between
+saves. Other documents use Quarto. Editing and previewing run locally, with
+no npm install, CDN or separate preview server.
 
 ## Install
 
@@ -209,6 +214,7 @@ permissions. While live preview is active, each save runs that code again.
 1. Choose **Preview**. You should see the equation and plot above.
 2. Double-click the second **map** in the preview. The cursor should land
    just before that word in the source, between the Markdown asterisks.
+   Type `new ` and watch **new map** appear in bold before you save.
 3. Change `^2` to `^3` in the plot command. Press **⌘S** or **Ctrl+S**
    and watch the plot change. Wait for **Saved** before closing the tab.
 4. Choose **Review** to see the edit. For a file outside Git, the editor
@@ -311,6 +317,7 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `npm run test:notebook` | Real notebooks, Git, conditional saves, large outputs, Pandoc and reinstall checks |
 | `npm run test:browser` | Drive all editors in headless Chrome with disposable Git files and check HTML asset boundaries |
 | `TEST_QUARTO=1 npm run test:browser` | Exercise the full local [Quarto preview](plugins/rmd-editor/) on the trusted example |
+| `node --test tests/pkgdown.mjs` | Check theme reuse, fresh R results and stylesheet changes locally with the [pkgdown preview prerequisites](#r-markdown-editor-1) |
 
 ### Try R Markdown Editor without restarting Codex
 

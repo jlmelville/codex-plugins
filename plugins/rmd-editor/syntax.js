@@ -132,6 +132,8 @@ const rmdSyntax = (() => {
     }
   ]);
   const isRChunk = (info) => /^\{\s*r(?=[\s,}])/i.test(info);
+  // knitr accepts both "r " and "r#". Uppercase commands like R CMD are literal.
+  const inlineRPrefix = (text) => /^(?:r[\s#]|\{r\})/.exec(text)?.[0].length ?? 0;
   const documentParser = markdown.configure({
     wrap: cm.common.parseMixed((node, input) => {
       if (node.name === 'FrontMatter') return { parser: yaml };
@@ -146,8 +148,9 @@ const rmdSyntax = (() => {
       if (node.name === 'InlineCode') {
         const from = node.node.firstChild.to,
           to = node.node.lastChild.from;
-        if (from + 2 < to && /^r[ \t]/.test(input.read(from, from + 2))) {
-          return { parser: r, overlay: [{ from: from + 2, to }] };
+        const prefix = inlineRPrefix(input.read(from, Math.min(from + 3, to)));
+        if (prefix && from + prefix < to) {
+          return { parser: r, overlay: [{ from: from + prefix, to }] };
         }
       }
       return null;
@@ -231,5 +234,11 @@ const rmdSyntax = (() => {
     return label.trim().replace(/^(['"])(.*)\1$/, '$2');
   }
 
-  return { source, fragment, outlineEntries };
+  return {
+    source,
+    fragment,
+    outlineEntries,
+    inlineRPrefix,
+    blocks: (text) => markdown.parse(text).topNode
+  };
 })();

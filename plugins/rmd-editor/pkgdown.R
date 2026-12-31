@@ -8,6 +8,83 @@ if (!requireNamespace("pkgdown", quietly = TRUE)) {
   )
 }
 
+# Include the snapshot itself so a missing or damaged asset forces a rebuild.
+theme_key <- function(source, snapshot) {
+  files <- function(path) {
+    list.files(path, recursive = TRUE, all.files = TRUE, full.names = TRUE)
+  }
+  libraries <- find.package(c(
+    "pkgdown",
+    "bslib",
+    "sass",
+    "fontawesome",
+    "htmltools"
+  ))
+  hashes <- tools::md5sum(c(
+    "DESCRIPTION",
+    "_pkgdown.yml",
+    files("pkgdown"),
+    file.path(libraries, "DESCRIPTION"),
+    files(snapshot)
+  ))
+  if (anyNA(hashes)) {
+    stop("Cannot check preview assets.")
+  }
+  c(encodeString(source), paste(encodeString(names(hashes)), hashes))
+}
+
+prepare_site <- function(pkg) {
+  cache <- Sys.getenv("RMD_THEME_CACHE")
+  source <- Sys.getenv("RMD_ARTICLE")
+  Sys.unsetenv(c("RMD_THEME_CACHE", "RMD_ARTICLE"))
+  # Custom templates and Sass imports can depend on files outside the copied tree.
+  if (
+    !dir.exists(cache) ||
+      !nzchar(source) ||
+      pkg$bs_version != 5 ||
+      !is.null(pkg$meta$template$package) ||
+      file.exists("pkgdown/extra.scss")
+  ) {
+    return(invisible(NULL))
+  }
+  snapshot <- file.path(cache, "assets")
+  key <- file.path(cache, "key")
+  # Restore to a staging directory. A failed copy must leave build_article()
+  # with an empty destination, never a partially initialized site.
+  restored <- tryCatch(
+    {
+      if (
+        file.exists(key) &&
+          identical(readLines(key), theme_key(source, snapshot))
+      ) {
+        staged <- tempfile(tmpdir = ".")
+        fs::dir_copy(snapshot, staged)
+        fs::dir_create(dirname(pkg$dst_path))
+        file.rename(staged, pkg$dst_path)
+      } else {
+        FALSE
+      }
+    },
+    error = function(e) FALSE
+  )
+  if (restored) {
+    return(invisible(NULL))
+  }
+
+  # init_site() is the same first step build_article() takes on an empty site.
+  # Snapshot it before knitting so no page or chunk output enters the cache.
+  pkgdown::init_site(pkg)
+  tryCatch(
+    {
+      unlink(key)
+      unlink(snapshot, recursive = TRUE)
+      fs::dir_copy(pkg$dst_path, snapshot)
+      writeLines(theme_key(source, snapshot), key)
+    },
+    error = function(e) NULL
+  )
+}
+
 preview <- function(file) {
   # Keep output local even if the project normally publishes elsewhere.
   pkg <- pkgdown::as_pkgdown(
@@ -20,6 +97,7 @@ preview <- function(file) {
       development = list(destination = "dev")
     )
   )
+  prepare_site(pkg)
   article <- file.path("articles", tools::file_path_sans_ext(file))
   html <- pkgdown::build_article(
     article,

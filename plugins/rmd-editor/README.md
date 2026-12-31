@@ -13,7 +13,15 @@ Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
   Preview checks its private copy against the last saved text before running R.
   If another writer changed the file, choose **Reload & review** and check the
   new code before refreshing. The check covers only the selected file.
-- With live preview active, **Save & Preview** or the save shortcut refreshes the preview.
+- With the preview open, try changing a few words or adding `*italics*`,
+  `**bold**` or literal inline code. **Draft** shows unsaved wording and
+  simple formatting as you type. You can edit the words inside the markers
+  or remove the markers. Typing never runs R.
+- **Partial draft** means some changes need a full render. Nested formatting,
+  link changes, R expressions, math, new paragraphs and ambiguous matches
+  wait for Save. The affected paragraphs show their last rendered version.
+  Other matched paragraphs keep updating. All edits stay in the source.
+- **Save & Preview** or the save shortcut refreshes the full preview.
   You can keep typing during a render. The latest save takes priority.
 - Scroll or move the caret in the source to bring the corresponding
   passage into view. You can also scroll the preview independently.
@@ -156,9 +164,15 @@ version separately.
 
 For a file directly in `vignettes/articles/` with `DESCRIPTION` and
 `_pkgdown.yml` at the package root, the editor uses `pkgdown::build_article()`.
-It builds just the open article and its local theme in a temporary directory.
-Each save with live preview active runs the article's R chunks again. It leaves
-the project's `docs/` alone. Use **Refresh** after changing the theme.
+It builds just the open article in a temporary directory. Each save with live
+preview active runs the article's R chunks again in a fresh process. It leaves
+the project's `docs/` alone.
+
+For Bootstrap 5 sites, the editor can reuse the theme and static assets
+between saves of the same article. Use **Refresh** after changing the theme.
+Changes to `_pkgdown.yml`, `DESCRIPTION` or files in `pkgdown/` invalidate the
+snapshot. Sites with a template package or `pkgdown/extra.scss` rebuild the
+theme each time because they can import files outside the project.
 
 The preview supports Bootstrap 5 layouts, code highlighting,
 `pkgdown/extra.css`, local images and second-level section jumps. If the
@@ -269,8 +283,15 @@ dependencies, and Pandoc. These installations can change independently.
 - `preview.sh` runs through the system shell under the platform's
   network restriction. It accepts the file as a positional parameter, isolates
   the output and cleans up the temporary copy.
-- `pkgdown.R` invokes the single-article builder, embeds the local
-  Bootstrap and extra stylesheets and images, and drops scripts and
+- `draft.js` matches Markdown paragraphs to the last rendered page.
+  It uses the source parser to update text, emphasis and literal code.
+  It creates only `em`, `strong` and `code` elements, reuses saved links
+  and restores the original nodes if a match becomes unsafe.
+- `pkgdown.R` uses pkgdown's existing `fs` dependency to copy the initialized
+  site before any article code runs. The launcher keeps one snapshot in a
+  private temporary directory and removes it when the server exits normally.
+  The single-article builder renders into a fresh copy. The preview embeds
+  the local Bootstrap and extra stylesheets and images, and drops scripts and
   external stylesheets.
 - `math.lua` adapts multiline equations during the Pandoc run.
   `math.html` styles boxed equations and keeps wide formulas scrollable.

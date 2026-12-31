@@ -3,17 +3,14 @@ import { writeFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { open } from './desktop.mjs';
 import { trial } from './try-editor.mjs';
-import { read, fixture, accessibility, browserPage, checkConflict } from './fixtures.mjs';
-
-async function replacePhrase(page, ui, phrase, replacement) {
-  await ui.getByRole('button', { name: 'Find', exact: true }).click();
-  const field = ui.getByRole('textbox', { name: /Find in/ });
-  await field.fill(phrase);
-  await field.press('Enter');
-  await ui.locator('.cm-searchMatch-selected').first().waitFor();
-  await field.press('Escape');
-  await page.keyboard.insertText(replacement);
-}
+import {
+  read,
+  fixture,
+  accessibility,
+  browserPage,
+  checkConflict,
+  replacePhrase
+} from './fixtures.mjs';
 
 for (const [name, ext, phrase] of [
   ['notebook-editor', 'ipynb', 'winds around'],

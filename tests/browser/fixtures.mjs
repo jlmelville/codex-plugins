@@ -67,6 +67,16 @@ export async function browserPage(t, { visible = false } = {}) {
   return { page, requests, errors };
 }
 
+export async function replacePhrase(page, ui, phrase, replacement) {
+  await ui.getByRole('button', { name: 'Find', exact: true }).click();
+  const field = ui.getByRole('textbox', { name: /Find in/ });
+  await field.fill(phrase);
+  await field.press('Enter');
+  await ui.locator('.cm-searchMatch-selected').first().waitFor();
+  await field.press('Escape');
+  await page.keyboard.insertText(replacement);
+}
+
 export async function checkConflict(ui, page, path, original) {
   await ui.locator('main .cm-content').first().focus();
   await page.keyboard.insertText('new draft');

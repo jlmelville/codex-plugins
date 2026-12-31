@@ -113,6 +113,7 @@
 
   function onEdit(change) {
     if (!session) return;
+    if (change.docChanged && draft) draftState = draft(editor.state);
     session.onEdit(change);
     search.onEdit(change);
     if (change.docChanged) previewJump = null;
@@ -137,11 +138,21 @@
   const dark = matchMedia('(prefers-color-scheme: dark)');
   let renderer = '';
   let paused = false;
+  let draft,
+    draftState = null;
+
+  function clearDraft() {
+    if (draftState) draft();
+    draft = null;
+    draftState = null;
+    landmarks = null;
+  }
 
   // A new disk version can contain changed R chunks. Leave the last render
   // visible, but require an explicit refresh before executing that version.
   function pausePreview() {
     if (pane.hidden) return;
+    clearDraft();
     queued = false;
     paused = true;
     errorBox.hidden = true;
@@ -166,23 +177,22 @@
         : 'Runs R on save';
     if (pane.hidden) return;
     progress.classList.toggle('warn', paused);
+    const label = previewLabel(dirty);
+    if (progress.textContent !== label) progress.textContent = label;
+  }
+
+  function previewLabel(dirty) {
     if (paused) {
-      progress.textContent = !dirty
-        ? 'Preview out of date · Refresh to run R'
-        : frame.hidden
-          ? 'Preview paused'
-          : 'Preview paused · Showing an earlier version';
-      return;
+      if (!dirty) return 'Preview out of date · Refresh to run R';
+      return frame.hidden ? 'Preview paused' : 'Preview paused · Showing an earlier version';
     }
-    progress.textContent = busy
-      ? 'Rendering…'
-      : !errorBox.hidden
-        ? frame.hidden
-          ? 'Preview failed'
-          : 'Showing last good preview'
-        : !dirty
-          ? renderer + ' · Up to date'
-          : 'Save to update preview';
+    if (draftState) {
+      const label = draftState === 'partial' ? 'Partial draft' : 'Draft';
+      return label + (busy ? ' · Rendering…' : ' · Save to render');
+    }
+    if (busy) return 'Rendering…';
+    if (!errorBox.hidden) return frame.hidden ? 'Preview failed' : 'Showing last good preview';
+    return dirty ? 'Save to update preview' : renderer + ' · Up to date';
   }
 
   // Build section jumps without running the site's JavaScript.
@@ -268,7 +278,7 @@
     useCaret = caret;
     pendingScroll ||= requestAnimationFrame(followSource);
   }
-  function display(html, follow) {
+  function display(html, follow, source) {
     // Keep document styles, plots and native code folds. The preview sandbox
     // disallows scripts, forms and top navigation. No remote origins are allowed.
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -304,6 +314,11 @@
         applyTheme(page);
         addContents(page);
       }
+      if (!paused && !pane.hidden) {
+        draft = proseDraft(page, source);
+        draftState = draft(editor.state);
+        updatePreviewStatus(session.dirty);
+      }
       landmarks = previewJump = null;
       page.addEventListener(
         'toggle',
@@ -316,6 +331,8 @@
       page.scrollingElement?.scrollTo({ top, behavior: 'instant' });
       if (follow) scheduleFollow(useCaret);
     };
+    draft = null;
+    draftState = null;
     frame.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML;
     frame.hidden = false;
   }
@@ -337,15 +354,16 @@
     errorBox.hidden = true;
     session.update();
     try {
-      const expected = session.saved.raw;
+      const { raw: expected, text } = session.saved;
       const result = await request('tools/call', { name: 'preview_rmd', arguments: { expected } });
       if (pane.hidden || queued || paused) return;
       if (result._meta?.sourceChanged) {
         if (editor.state.readOnly) throw new Error('File changed on disk. Reopen the file.');
         return session.conflict('File changed on disk. Reload & review before previewing.');
       }
-      display(previewHtml(result), follow);
+      display(previewHtml(result), follow, text);
     } catch (error) {
+      clearDraft();
       errorBox.textContent = error.message;
       errorBox.hidden = false;
     } finally {
@@ -360,7 +378,10 @@
   function setPreview(visible) {
     pane.hidden = !visible;
     preview.setAttribute('aria-pressed', String(visible));
-    if (!visible) queued = paused = false;
+    if (!visible) {
+      clearDraft();
+      queued = paused = false;
+    }
     session.update();
   }
 

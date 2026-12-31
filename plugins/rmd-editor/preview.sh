@@ -52,7 +52,7 @@ set -- --lua-filter "$PWD/math.lua" --include-in-header "$PWD/math.html"
 # An explicit wait lets the shell clean up on TERM even if the renderer
 # ignores it and the process group needs a later KILL.
 if [ "$input" != "$work" ]; then
-  Rscript --vanilla ./pkgdown.R "$work" "${src##*/}" "$@" &
+  RMD_ARTICLE="$src" Rscript --vanilla ./pkgdown.R "$work" "${src##*/}" "$@" &
 else
   if ! command -v "$quarto" >/dev/null 2>&1; then
     echo "Cannot find Quarto on the preview path." >&2

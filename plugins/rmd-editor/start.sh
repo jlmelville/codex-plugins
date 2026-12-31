@@ -10,13 +10,23 @@ case "$(uname -s)" in
     ;;
 esac
 
+# One private asset snapshot per server. Keep Node's filesystem grants unchanged.
+RMD_THEME_CACHE=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/rmd-theme.XXXXXXXX") || RMD_THEME_CACHE=
+export RMD_THEME_CACHE
+trap 'if [ -n "$RMD_THEME_CACHE" ]; then /bin/rm -rf "$RMD_THEME_CACHE"; fi' EXIT
+
+# Save the MCP pipe before POSIX shells redirect background stdin to /dev/null.
+exec 3<&0
 # Before Node 24.2 the entry file also needs an explicit read grant.
-exec "$runtime" --permission --disable-sigusr1 --allow-child-process \
+"$runtime" --permission --disable-sigusr1 --allow-child-process \
   --allow-fs-read=./.codex-plugin/plugin.json \
   --allow-fs-read=./renderer.mjs --allow-fs-read=./server.mjs --allow-fs-read=./editor.html \
   --allow-fs-read=./editor.css --allow-fs-read=./app.js \
-  --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js \
+  --allow-fs-read=./disk.js --allow-fs-read=./host.js --allow-fs-read=./mapping.js --allow-fs-read=./draft.js \
   --allow-fs-read=./vendor/codemirror.js --allow-fs-read=./review.js \
   --allow-fs-read=./locations.js --allow-fs-read=./outline.js \
   --allow-fs-read=./passages.js --allow-fs-read=./changes.js \
-  --allow-fs-read=./replace.js --allow-fs-read=./find.js --allow-fs-read=./syntax.js ./server.mjs
+  --allow-fs-read=./replace.js --allow-fs-read=./find.js --allow-fs-read=./syntax.js ./server.mjs <&3 3<&- &
+server=$!
+trap 'kill "$server" 2>/dev/null || true' HUP INT TERM
+wait "$server"
