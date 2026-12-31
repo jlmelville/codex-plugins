@@ -60,12 +60,21 @@ Open the same path in R Markdown Editor. **Notes** opens automatically
 when there are notes. If the file is already open, choose **Notes → Refresh**.
 This leaves your unsaved draft alone. The newest batch appears first.
 
+Expanding a note formats its comment and optional question with local Pandoc.
+You can read emphasis, lists, tables, code and equations without opening
+Preview or running R. Both `$…$` and `\(…\)` work inline. Use `$$…$$` or
+`\[…\]` for display equations. The heading and quoted source stay literal.
+Wide equations, tables and code scroll within the note. Links are inactive,
+images are replaced by their descriptions and raw HTML displays as text.
+If Pandoc is unavailable or the list has changed, the original text stays
+readable. Use **Refresh** to load the latest notes and retry formatting.
+
 - Choose a title to find the passage in the current draft, including folded
   sections. Use **Jump back** or **Shift+F8** to return. If the quote has
   changed or occurs twice, the note stays readable and the cursor stays put.
 - **Copy comment** selects the review text. If the note has a separate
   follow-up question, **Copy question** selects a discussion prompt instead.
-  Notes are plain text. Viewing them never runs R or sends a message.
+  Both preserve the original Markdown and TeX. Viewing a note never sends a message.
 - The agent tool takes `article` and an array of `notes`. Each note has
   `anchor`, `title` and `note`. Omit `question` when there is no separate
   question. The optional `kind` is `Check`,
@@ -280,8 +289,8 @@ file permissions and can read and modify files. The Mac uses a network
 restriction through `sandbox-exec`. Linux uses a separate network namespace
 through `unshare`. If the launcher fails, the preview stops. These measures
 do not isolate the filesystem or protect against untrusted R code, local
-services or Windows interoperability. Source-only editing never launches
-a renderer. A separate watcher can still respond to saves.
+services or Windows interoperability. Opening the source never runs R.
+A separate watcher can still respond to saves.
 
 Desktop supplies the file and its version. A stale save is rejected. Copy
 your draft before reopening if another program changed the file. The
@@ -365,8 +374,11 @@ dependencies, and Pandoc. These installations can change independently.
   absolute file path in tool metadata. The Git text or HTML is returned
   in component metadata. No chat turn is needed to edit, save or preview.
 - `notes.mjs` exposes one agent tool, `add_rmd_notes`. A separate app-only
-  reader, `rmd_notes`, accepts no path argument. `notes.js` shows plain text
-  and uses the outline's navigation history.
+  reader, `rmd_notes`, lists notes or formats a saved note by index for the
+  selected article. The helper sends only stored Markdown on standard input
+  to Pandoc with `--sandbox`, a fixed reader and no filters. It looks for
+  Quarto's bundled Pandoc or a system Pandoc. `notes.js` uses the same
+  passive HTML and MathML allowlist as Notebook Editor in `markdown.js`.
 - `preview.sh` runs through the system shell under the platform's
   network restriction. It accepts the file as a positional parameter, isolates
   the output and cleans up the temporary copy.

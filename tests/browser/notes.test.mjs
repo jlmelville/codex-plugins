@@ -16,8 +16,8 @@ const first = {
   anchor: 'Paragraph 85 about distances.',
   title: 'Which metric?',
   kind: 'Check',
-  note: 'An <img src="https://example.invalid/a"> and $x$ stay plain text.',
-  question: 'What changes when we rescale the axes?'
+  note: 'An <img src="https://example.invalid/a"> and $x$ in *prose*.',
+  question: 'What changes when we rescale \\(x^2\\)?'
 };
 const second = {
   anchor: first.anchor,
@@ -47,6 +47,8 @@ test('agents can only submit. Retries and concurrent writers preserve independen
   assert.deepEqual(tool.inputSchema.properties.notes.items.required, ['anchor', 'title', 'note']);
   const get = { name: 'rmd_notes', arguments: {} };
   assert.ok((await writer.callAsAgent(get)).isError);
+  const render = { name: get.name, arguments: { render: 0 } };
+  assert.ok((await writer.callAsAgent(render)).isError);
   const another = join(dirname(path), 'other', 'try-me.Rmd');
   for (const [article, notes] of [
     ['relative.Rmd', [first]],
@@ -83,6 +85,8 @@ test('agents can only submit. Retries and concurrent writers preserve independen
     [second, first]
   );
   assert.deepEqual((await reader.call(get, another))._meta.notes, []);
+  assert.ok((await reader.call(render, another)).isError);
+  assert.ok((await reader.call({ ...get, arguments: { render: 0, text: 'other' } })).isError);
   assert.ok((await reader.call({ ...get, arguments: { article: path } }, another)).isError);
   // An identifier is not a file grant. It also works before a file exists.
   assert.ok(!(await submit(writer, another, [second])).isError);
@@ -109,6 +113,43 @@ test('a substituted note file cannot reveal another article’s notes or hide in
   assert.deepEqual(result._meta.notes, [intact]);
 });
 
+test('a newer batch cannot swap the rendered comment. Formulas and tables stay inert', async (t) => {
+  const { path, source, dataDir } = articleFixture(t);
+  const writer = await startServer(t, 'rmd-editor', path, dataDir);
+  const comment = {
+    ...second,
+    note: [
+      'See [the proof](https://example.invalid/proof) and ![a diagram](https://example.invalid/a).',
+      '\\[\\frac{a}{b}\\]',
+      '| Axis | Value |\n| --- | --- |\n| $x$ | **3** |',
+      '```r\nstop("never run")\n```',
+      '<script>throw Error("never run")</script>'
+    ].join('\n\n')
+  };
+  await submit(writer, path, [comment]);
+  const { page, errors, requests } = await browserPage(t);
+  const ui = await open(t, page, 'rmd-editor', path, { dataDir });
+  const panel = ui.locator('#readingNotes');
+  const choose = panel.getByRole('button', { name: /Different scales/ });
+  await choose.waitFor();
+  await submit(writer, path, [first]);
+  await choose.click();
+  const original = panel.locator('.noteText:not([aria-busy])');
+  assert.equal(await original.textContent(), comment.note);
+  await panel.getByRole('button', { name: 'Refresh notes' }).click();
+  await panel.getByRole('button', { name: /Which metric/ }).waitFor();
+  await choose.click();
+  await panel.locator('math[display="block"] mfrac').waitFor();
+  assert.equal(await panel.locator('td math').count(), 1);
+  assert.equal(await panel.locator('td strong').textContent(), '3');
+  assert.match(await panel.locator('pre code').textContent(), /never run/);
+  assert.match(await panel.locator('a').textContent(), /the proof/);
+  assert.equal(await panel.locator('[href], [src], img, script, iframe, [style]').count(), 0);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, []);
+  assert.equal(read(path), source);
+});
+
 test('opening shows notes and targets a folded quote. Refresh respects the draft and jump history', async (t) => {
   const { path, source, dataDir } = articleFixture(t);
   const writer = await startServer(t, 'rmd-editor', path, dataDir);
@@ -129,8 +170,11 @@ test('opening shows notes and targets a folded quote. Refresh respects the draft
   assert.equal(await ui.locator('.cm-line').filter({ hasText: first.anchor }).count(), 0);
   await choose(/Which metric/).click();
   assert.equal(await selected(), first.anchor);
+  await panel.locator('math msup').waitFor({ timeout: 5000 });
   assert.equal(await panel.locator('img').count(), 0);
-  assert.equal(await panel.locator('p').first().textContent(), first.note);
+  assert.equal(await panel.locator('math').count(), 2);
+  assert.equal(await panel.locator('em').textContent(), 'prose');
+  assert.match(await panel.locator('p').first().textContent(), /<img src=/);
   await choose('Copy question').click();
   const copyText = ui.locator('#passage textarea');
   assert.ok((await copyText.inputValue()).includes(first.question));
@@ -153,7 +197,8 @@ test('opening shows notes and targets a folded quote. Refresh respects the draft
   await choose(/Different scales/).click();
   await panel.getByText(/no longer found/).waitFor();
   assert.equal(await panel.locator('article').count(), 2);
-  assert.deepEqual(await panel.locator('article p').allTextContents(), [second.note]);
+  await panel.getByText('Rescale it', { exact: true }).waitFor();
+  assert.equal(await panel.locator('article p').count(), 2);
   assert.equal(await choose('Copy question').count(), 0);
   await choose('Copy comment').click();
   assert.equal(await copyText.inputValue(), second.note);

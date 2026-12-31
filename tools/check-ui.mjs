@@ -18,6 +18,7 @@ for (const [target, name] of [
   ['notebook-editor', 'host.js'],
   ['notebook-editor', 'replace.js'],
   ['notebook-editor', 'locations.js'],
+  ['notebook-editor', 'markdown.js'],
   ['notebook-editor', 'panes.js'],
   ['notebook-editor', 'panes.css'],
   ['notebook-editor', 'place.js'],

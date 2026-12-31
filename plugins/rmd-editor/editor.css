@@ -776,11 +776,69 @@ iframe {
 #noteList [role='status'] {
   color: var(--alert);
 }
-#noteList p {
-  margin: 0 0 12px;
+.noteText {
+  line-height: 1.55;
+  margin-bottom: 12px;
 }
-#noteList p + p {
+.noteText.formatted {
+  white-space: normal;
+}
+.noteQuestion {
   font-weight: 550;
+  margin-top: 0.8em;
+}
+.noteText :is(p, pre, table, ul, ol, blockquote) {
+  margin-block: 0 0.8em;
+}
+.noteText :is(ul, ol) {
+  padding-inline-start: 1.45em;
+}
+.noteText li + li {
+  margin-top: 0.45em;
+}
+.noteText a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.noteText code {
+  font-size: 0.92em;
+  border-radius: 3px;
+  background: color-mix(in srgb, CanvasText 7%, Canvas);
+  padding: 0.1em 0.22em;
+}
+.noteText :is(table, pre, .equation) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.noteText pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 0.65em;
+}
+.noteText table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+}
+.noteText :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 0.4em 0.6em;
+  text-align: start;
+  overflow-wrap: normal;
+}
+.noteText math {
+  font-size: 1.1em;
+}
+.noteText math[display='block'] {
+  min-width: max-content;
+  padding-block: 0.3em;
+}
+.noteText menclose[notation='box'] {
+  border: 1px solid currentColor;
+  padding: 0.25em;
 }
 @media (max-width: 810px) {
   #workspace:has(#readingNotes:not([hidden])) {
@@ -805,7 +863,7 @@ iframe {
     font-size: 13px;
     padding: 0 12px 8px;
   }
-  #noteList p {
+  .noteText {
     margin-bottom: 7px;
   }
 }

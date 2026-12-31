@@ -23,9 +23,43 @@ function copyNote(item, label) {
   );
 }
 
-function readingList(list, items, visit) {
+function noteText(item, index, read) {
+  const content = document.createElement('div');
+  content.className = 'noteText';
+  const comment = document.createElement('div');
+  comment.textContent = item.note;
+  content.append(comment);
+  const question = document.createElement('div');
+  if (item.question) {
+    question.textContent = item.question;
+    question.className = 'noteQuestion';
+    content.append(question);
+  }
+  // Only expand a stored note on demand. An agent can prepend a new batch
+  // between listing and rendering. Never put another comment under this title.
+  async function format() {
+    content.setAttribute('aria-busy', 'true');
+    try {
+      const result = await read({ render: index });
+      const meta = result?._meta;
+      if (meta?.note !== item.note || meta.question !== item.question || !meta.html) return;
+      comment.replaceChildren(passiveMarkdown(meta.html));
+      if (meta.questionHtml) question.replaceChildren(passiveMarkdown(meta.questionHtml));
+      content.classList.add('formatted');
+    } catch {
+      // The original text and Copy action work even without Pandoc.
+    } finally {
+      content.removeAttribute('aria-busy');
+    }
+  }
+  format();
+  return content;
+}
+
+function readingList(list, items, visit, read) {
   let active;
   function row(item, index) {
+    let content;
     const card = document.createElement('article');
     const button = document.createElement('button');
     button.type = 'button';
@@ -49,14 +83,8 @@ function readingList(list, items, visit) {
       anchor.textContent = item.anchor;
       const warning = document.createElement('span');
       warning.setAttribute('role', 'status');
-      const note = document.createElement('p');
-      note.textContent = item.note;
-      body.append(anchor, warning, note);
-      if (item.question) {
-        const question = document.createElement('p');
-        question.textContent = item.question;
-        body.append(question);
-      }
+      content ??= noteText(item, index, read);
+      body.append(anchor, warning, content);
       const copy = document.createElement('button');
       copy.type = 'button';
       copy.textContent = item.question ? 'Copy question' : 'Copy comment';
@@ -100,7 +128,7 @@ function mountNotes(view, jump, read) {
       : count
         ? 'Choose a note to find its passage.'
         : 'Ask an agent to annotate this article with add_rmd_notes, then refresh here.';
-    readingList(list, meta.notes, (quote) => noteDestination(view, quote, jump));
+    readingList(list, meta.notes, (quote) => noteDestination(view, quote, jump), read);
     if (initial && count && !otherPanel() && !document.querySelector('dialog[open]')) show(true);
   }
   async function load(initial) {

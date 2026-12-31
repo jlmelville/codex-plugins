@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, linkSync, openSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { documentStore, readRecord } from './place.mjs';
+import { runPreview } from './renderer.mjs';
 
 const string = (maxLength) => ({ type: 'string', minLength: 1, maxLength });
 const fields = {
@@ -35,7 +36,7 @@ export const notesTool = {
     'This call adds notes on this machine. ' +
     'Use the exact path and unique quotes from source you already have permission to read. ' +
     'Preserve existing review comments verbatim. Add commentary or a separate question only ' +
-    'on request. Notes display as plain text. This tool cannot check ' +
+    'on request. Markdown and TeX math display locally. This tool cannot check ' +
     'the path or quotes, read the article, edit it or replace previous notes. Up to 96 KiB.',
   inputSchema: {
     type: 'object',
@@ -55,7 +56,13 @@ export const notesTool = {
 export const readerTool = {
   name: 'rmd_notes',
   description: 'Show reading notes for the selected R Markdown article.',
-  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  inputSchema: {
+    type: 'object',
+    properties: {
+      render: { type: 'integer', minimum: 0, description: 'Index of the note to typeset.' }
+    },
+    additionalProperties: false
+  },
   _meta: { ui: { visibility: ['app'] } }
 };
 
@@ -155,7 +162,47 @@ export function addNotes(path, args) {
   };
 }
 
-export function readNotes(path) {
+// Only the selected article's stored text goes to Pandoc. No R, shell,
+// filters, project settings, file arguments or user-supplied reader options.
+function typeset(text) {
+  const tools =
+    process.platform === 'darwin'
+      ? '/Applications/RStudio.app/Contents/Resources/app/quarto/bin/tools'
+      : '/opt/quarto/bin/tools';
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  const env = {
+    HOME: '/var/empty',
+    LANG: 'en_US.UTF-8',
+    PATH: `${tools}/${arch}:${tools}:/opt/homebrew/bin:/usr/local/bin:/usr/bin`
+  };
+  return runPreview(
+    'pandoc',
+    [
+      '--sandbox',
+      '--from=markdown_strict-raw_html+tex_math_dollars+tex_math_single_backslash+pipe_tables' +
+        '+fenced_code_blocks+backtick_code_blocks+strikeout+intraword_underscores+lists_without_preceding_blankline',
+      '--to=html5',
+      '--mathml',
+      '--wrap=none',
+      '--no-highlight'
+    ],
+    text,
+    { env, timeout: 5000, limit: 512 * 1024 }
+  );
+}
+
+async function renderNote(item) {
+  const { note, question } = item;
+  try {
+    const html = await typeset(note);
+    const questionHtml = question && (await typeset(question));
+    return { content: [], _meta: { note, question, html, questionHtml } };
+  } catch {
+    return failure('Could not format this note with local Pandoc.');
+  }
+}
+
+export function readNotes(path, args = {}) {
   if (!process.env.PLUGIN_DATA) return { content: [], _meta: { unavailable: true } };
   try {
     const store = batches(path);
@@ -166,6 +213,12 @@ export function readNotes(path) {
     }
     valid.sort((a, b) => b.created - a.created);
     const items = valid.flatMap((batch) => batch.notes);
+    const keys = Object.keys(args);
+    if (keys.length) {
+      if (keys.length !== 1 || !Number.isInteger(args.render) || !items[args.render])
+        return failure('Select a reading note from this article.');
+      return renderNote(items[args.render]);
+    }
     return {
       content: [],
       _meta: { notes: items, incomplete: valid.length !== store.names.length }

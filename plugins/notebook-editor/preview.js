@@ -57,69 +57,6 @@ function mountPreview(reveal, call) {
     pane.style.colorScheme = theme.value === 'auto' ? '' : theme.value;
   };
 
-  // Parse into an inert template. Keep only passive prose and math elements,
-  // with no links, URLs, event handlers, styles or author-controlled IDs.
-  // Pandoc can put a block's data-pos on a wrapping div instead of
-  // the paragraph. Keep that passive container for alignment and word jumps.
-  const prose = new Set(
-    (
-      'div p h1 h2 h3 h4 h5 h6 a strong em del s sup sub br hr code pre blockquote ' +
-      'ul ol li dl dt dd table thead tbody tfoot tr th td caption'
-    ).split(' ')
-  );
-  const math = new Set(
-    (
-      'math semantics annotation mrow mi mn mo ms mtext mspace msqrt mroot ' +
-      'mfrac msub msup msubsup munder mover munderover mtable mtr mtd mstyle mphantom mpadded ' +
-      'menclose mmultiscripts mprescripts none'
-    ).split(' ')
-  );
-  const mathAttrs = new Set(
-    (
-      'display encoding mathvariant displaystyle scriptlevel columnalign ' +
-      'columnspacing rowspacing stretchy form lspace rspace fence separator accent accentunder ' +
-      'largeop movablelimits linethickness notation width height depth'
-    ).split(' ')
-  );
-
-  function cleanAttributes(node, tag, isMath) {
-    for (const attr of [...node.attributes]) {
-      if (
-        isMath
-          ? mathAttrs.has(attr.name)
-          : attr.name === 'data-pos' || (tag === 'ol' && attr.name === 'start')
-      )
-        continue;
-      node.removeAttribute(attr.name);
-    }
-  }
-  function markdown(html) {
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    for (const node of template.content.querySelectorAll('*')) {
-      const tag = node.localName,
-        isMath = node.namespaceURI === 'http://www.w3.org/1998/Math/MathML';
-      if (tag === 'span') {
-        // Keep Pandoc's original token positions without the wrapper spans.
-        for (const child of node.childNodes) {
-          if (child.nodeType === Node.TEXT_NODE && node.dataset.pos)
-            positions.set(child, node.dataset.pos);
-        }
-        node.replaceWith(...node.childNodes);
-        continue;
-      }
-      if (!(isMath ? math : prose).has(tag)) {
-        node.replaceWith(document.createTextNode(tag === 'img' ? node.alt || '' : ''));
-        continue;
-      }
-      cleanAttributes(node, tag, isMath);
-    }
-    for (const eq of template.content.querySelectorAll('math[display=block]')) {
-      eq.closest('p')?.classList.add('equation');
-    }
-    return template.content;
-  }
-
   function sourceOffset(event, cell, range) {
     const node = range.startContainer;
     const raw = positions.get(node) || event.target.closest('[data-pos]')?.dataset.pos || '';
@@ -307,7 +244,7 @@ function mountPreview(reveal, call) {
       if (result.html?.length !== group.length) throw Error('Incomplete Markdown preview.');
       group.forEach((cell, i) => {
         if (!session.pending.has(cell))
-          session.sections.get(cell)?.replaceChildren(markdown(result.html[i]));
+          session.sections.get(cell)?.replaceChildren(passiveMarkdown(result.html[i], positions));
       });
       offset += group.length;
     }

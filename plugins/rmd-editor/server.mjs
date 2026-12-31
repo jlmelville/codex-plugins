@@ -162,12 +162,12 @@ function renderError({ code, stderr = '', killed }, linux) {
   return problem(message || 'Could not render the saved file.');
 }
 
-function fileTool(path, params) {
+async function fileTool(path, params) {
   if (!path) return problem('Reopen a local .Rmd file in Codex.');
   if (params.name === place.name) return { result: editorPlace(path, params.arguments) };
   const args = params.arguments ?? {};
   const count = Object.keys(args).length;
-  if (params.name === readerTool.name && count === 0) return { result: readNotes(path) };
+  if (params.name === readerTool.name) return { result: await readNotes(path, args) };
   if (params.name === baseline.name && count === 0) return committed(path);
   if (params.name === preview.name && count === 1 && typeof args.expected === 'string')
     return render(path, args.expected);

@@ -149,7 +149,8 @@ render. Other paragraphs keep updating. Typing never runs R.
 
 Ask an agent to [leave reading notes](plugins/rmd-editor/README.md#reading-notes)
 with `add_rmd_notes`. The next time you open that article, pick a comment
-to jump to the passage. The notes stay in local plugin storage, outside the
+to jump to the passage. Expanded notes display Markdown and typeset equations
+offline when Pandoc is available. The notes stay in local plugin storage, outside the
 article. The bundled skill also helps agents [transfer private reviews
 between machines](plugins/rmd-editor/README.md#take-a-review-to-another-machine).
 

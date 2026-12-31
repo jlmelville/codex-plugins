@@ -69,8 +69,8 @@
       );
       outline = mountOutline(editor, rmdSyntax.outlineEntries);
       search = finder.single(editor);
-      mountNotes(editor, outline.jump, () =>
-        request('tools/call', { name: 'rmd_notes', arguments: {} })
+      mountNotes(editor, outline.jump, (args = {}) =>
+        request('tools/call', { name: 'rmd_notes', arguments: args })
       );
       await rememberPlace(
         (args) => request('tools/call', { name: 'rmd_place', arguments: args }),
