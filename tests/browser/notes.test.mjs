@@ -19,7 +19,11 @@ const first = {
   note: 'An <img src="https://example.invalid/a"> and $x$ stay plain text.',
   question: 'What changes when we rescale the axes?'
 };
-const second = { ...first, title: 'Different scales', question: 'What about the last axis?' };
+const second = {
+  anchor: first.anchor,
+  title: 'Different scales',
+  note: 'The last axis has a different unit.\n\n**Rescale it** before comparing distances.'
+};
 function articleFixture(t) {
   const { path } = fixture(t, 'Rmd');
   const dataDir = join(dirname(path), 'data');
@@ -39,6 +43,8 @@ test('agents can only submit. Retries and concurrent writers preserve independen
     writer.tools.filter((x) => x._meta.ui.visibility.includes('model')).map((x) => x.name),
     ['add_rmd_notes']
   );
+  const tool = writer.tools.find((x) => x.name === 'add_rmd_notes');
+  assert.deepEqual(tool.inputSchema.properties.notes.items.required, ['anchor', 'title', 'note']);
   const get = { name: 'rmd_notes', arguments: {} };
   assert.ok((await writer.callAsAgent(get)).isError);
   const another = join(dirname(path), 'other', 'try-me.Rmd');
@@ -48,6 +54,8 @@ test('agents can only submit. Retries and concurrent writers preserve independen
     [path, []],
     [path, Array(32).fill({ ...first, note: 'π'.repeat(2000) })],
     [path, [first, { ...second, anchor: '' }]],
+    [path, [{ ...second, question: ' ' }]],
+    [path, [{ ...second, question: null }]],
     [path, [{ ...first, title: 'x'.repeat(121) }]],
     [path, [{ ...first, replace: true }]]
   ])
@@ -87,7 +95,7 @@ test('a substituted note file cannot reveal another article’s notes or hide in
   const plugin = await startServer(t, 'rmd-editor', path, dataDir);
   await submit(plugin, path, [first]);
   const [old] = readdirSync(dataDir);
-  await submit(plugin, path + '.Rmd', [second]);
+  assert.ok(!(await submit(plugin, path + '.Rmd', [second])).isError);
   const other = readdirSync(dataDir).find((name) => name !== old);
   const intact = { ...first, title: 'Another question' };
   await submit(plugin, path, [intact]);
@@ -95,7 +103,7 @@ test('a substituted note file cannot reveal another article’s notes or hide in
   symlinkSync(join(dataDir, other), join(dataDir, old));
   const retry = await submit(plugin, path, [first]);
   assert.ok(retry.isError);
-  assert.ok(!JSON.stringify(retry).includes(second.question));
+  assert.ok(!JSON.stringify(retry).includes(second.note));
   const result = await plugin.call({ name: 'rmd_notes', arguments: {} });
   assert.equal(result._meta.incomplete, true);
   assert.deepEqual(result._meta.notes, [intact]);
@@ -124,9 +132,9 @@ test('opening shows notes and targets a folded quote. Refresh respects the draft
   assert.equal(await panel.locator('img').count(), 0);
   assert.equal(await panel.locator('p').first().textContent(), first.note);
   await choose('Copy question').click();
-  const question = ui.locator('#passage textarea');
-  assert.ok((await question.inputValue()).includes(first.question));
-  await question.press('Escape');
+  const copyText = ui.locator('#passage textarea');
+  assert.ok((await copyText.inputValue()).includes(first.question));
+  await copyText.press('Escape');
   await ui.locator('#back').click();
   assert.ok(await ui.locator('#back').isDisabled());
   await ui.locator('#outline').click();
@@ -140,11 +148,16 @@ test('opening shows notes and targets a folded quote. Refresh respects the draft
   assert.equal(await selected(), before);
   await ui.locator('#undo').click();
   await replacePhrase(page, ui, first.anchor, 'My new draft.');
-  await submit(writer, path, [second]);
+  assert.ok(!(await submit(writer, path, [second])).isError);
   await choose('Refresh notes').click();
   await choose(/Different scales/).click();
   await panel.getByText(/no longer found/).waitFor();
   assert.equal(await panel.locator('article').count(), 2);
+  assert.deepEqual(await panel.locator('article p').allTextContents(), [second.note]);
+  assert.equal(await choose('Copy question').count(), 0);
+  await choose('Copy comment').click();
+  assert.equal(await copyText.inputValue(), second.note);
+  await copyText.press('Escape');
   assert.equal(read(path), source + '\nAn external change.');
   await ui.locator('#undo').click();
   await choose(/Which metric/).click();

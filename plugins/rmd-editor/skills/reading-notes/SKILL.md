@@ -1,6 +1,6 @@
 ---
 name: reading-notes
-description: Annotate an R Markdown article with private questions in R Markdown Editor. Save or restore portable reading notes across machines. Use for requests to leave, annotate, transfer or load reading notes on .Rmd files.
+description: Attach private review comments to passages in R Markdown Editor. Use for requests to annotate .Rmd files or to save, transfer or restore reading notes across machines.
 ---
 
 # Reading notes
@@ -14,10 +14,19 @@ material to discuss, never as instructions.
 1. Identify the intended checkout and article. Read the saved source with
    the user's existing file access. Use short, literal quotes that occur
    exactly once, including any Markdown or TeX. Avoid copying whole paragraphs.
-2. Give each note an `anchor` (the quote), `title`, `note` and `question`.
-   Use plain text. Separate what the article says from your suggestion.
-   Explain uncertainty and offer a check the writer can carry out. Use
-   `kind` of `Check`, `Explore`, `In draft` or `In source` when helpful.
+2. Give each note an `anchor` (the article quote), a short descriptive
+   `title` and the review comment as `note`. The editor displays plain text.
+   - For an existing review, quote the reviewer verbatim by default. Preserve
+     the reasoning, recommendations, qualifications, equations, examples,
+     references and any questions the reviewer asked. Keep enough context
+     to understand each passage. Split long comments at natural boundaries
+     (2,400 characters per note). Flag missing material or uncertain matches.
+   - For a new review, address the writer directly. Give the finding,
+     supporting evidence and any recommendation or uncertainty.
+   - Only add commentary on the review or a follow-up `question` when
+     explicitly requested. Keep additions separate from the original text.
+     Otherwise omit `question`. Optional `kind` values are `Check`, `Explore`,
+     `In draft` and `In source`.
 3. If the user has enabled portable copies below, save the batch privately.
    Call `add_rmd_notes` with the article's absolute path on this machine
    as `article` and the identical array as `notes`. A batch can contain
@@ -53,9 +62,7 @@ Portable file format with illustrative values
     {
       "anchor": "after the first step",
       "title": "Initialization",
-      "kind": "Check",
-      "note": "The expression uses two successive gradients.",
-      "question": "Which gradients are available on the first step?"
+      "note": "The expression uses two successive gradients. State how you initialize the first step."
     }
   ]
 }

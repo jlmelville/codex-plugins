@@ -20,7 +20,7 @@ const notes = {
   items: {
     type: 'object',
     properties: fields,
-    required: ['anchor', 'title', 'note', 'question'],
+    required: ['anchor', 'title', 'note'],
     additionalProperties: false
   }
 };
@@ -34,7 +34,8 @@ export const notesTool = {
     'Use the reading-notes skill to annotate R Markdown or restore a private portable review. ' +
     'This call adds notes on this machine. ' +
     'Use the exact path and unique quotes from source you already have permission to read. ' +
-    'Write plain text, explain uncertainty and ask a concrete question. This tool cannot check ' +
+    'Preserve existing review comments verbatim. Add commentary or a separate question only ' +
+    'on request. Notes display as plain text. This tool cannot check ' +
     'the path or quotes, read the article, edit it or replace previous notes. Up to 96 KiB.',
   inputSchema: {
     type: 'object',

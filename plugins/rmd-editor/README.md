@@ -49,10 +49,12 @@ layout on reopening a saved document. Save your edits before closing.
 Ask an agent on the same machine to review an article without editing it.
 The article can be closed. For example, try this with a file the agent can read.
 
-> Review `examples/try-me.Rmd`. Leave two private reading notes with
-> `add_rmd_notes`. Use the absolute path and a short, unique quote from the
-> source for each note. Explain what I should check and give me a question
-> I could answer with a small example. Leave the file unchanged.
+> Use the reading-notes skill to attach the comments from this review
+> to the relevant passages in `examples/try-me.Rmd`. Leave the file unchanged.
+
+For an existing review the skill preserves the original comments by default,
+including the reviewer's recommendations, caveats and questions. Ask explicitly
+for any additional commentary or follow-up questions.
 
 Open the same path in R Markdown Editor. **Notes** opens automatically
 when there are notes. If the file is already open, choose **Notes → Refresh**.
@@ -61,11 +63,12 @@ This leaves your unsaved draft alone. The newest batch appears first.
 - Choose a title to find the passage in the current draft, including folded
   sections. Use **Jump back** or **Shift+F8** to return. If the quote has
   changed or occurs twice, the note stays readable and the cursor stays put.
-- **Copy question** selects a prompt to copy into a conversation. Read it
-  before sending it. Notes are plain text. Viewing them never runs R or
-  sends a message.
+- **Copy comment** selects the review text. If the note has a separate
+  follow-up question, **Copy question** selects a discussion prompt instead.
+  Notes are plain text. Viewing them never runs R or sends a message.
 - The agent tool takes `article` and an array of `notes`. Each note has
-  `anchor`, `title`, `note` and `question`. The optional `kind` is `Check`,
+  `anchor`, `title` and `note`. Omit `question` when there is no separate
+  question. The optional `kind` is `Check`,
   `Explore`, `In draft` or `In source`. Submit up to 32 notes and 96 KiB
   per call. Repeating an identical batch in the same order adds no duplicate.
   Different batches accumulate, up to 64 per path.
@@ -88,7 +91,7 @@ association.
 The bundled [reading-notes skill](skills/reading-notes/SKILL.md) tells the
 agent how to keep a portable copy. Give the agent a private folder outside
 Git that both machines can access. The agent writes one JSON file per
-batch, including the quotes and questions, with a repository-relative
+batch, including the quotes and comments, with a repository-relative
 article path. The editor gets no access to that folder.
 
 > Use the reading-notes skill to annotate `articles/example.Rmd` and save

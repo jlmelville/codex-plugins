@@ -779,7 +779,7 @@ iframe {
 #noteList p {
   margin: 0 0 12px;
 }
-#noteList p:last-of-type {
+#noteList p + p {
   font-weight: 550;
 }
 @media (max-width: 810px) {
