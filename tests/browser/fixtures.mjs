@@ -54,6 +54,11 @@ export async function accessibility(ui) {
   assert.deepEqual(issues, []);
 }
 
+export async function reloadFromReview(ui) {
+  await ui.getByRole('button', { name: 'More review actions' }).click();
+  await ui.getByRole('button', { name: 'Reload & review', exact: true }).click();
+}
+
 export async function browserPage(t, { visible = false } = {}) {
   const browser = await chromium.launch({
     headless: !visible,

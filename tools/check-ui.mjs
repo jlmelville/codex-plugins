@@ -19,6 +19,7 @@ for (const [target, name] of [
   ['notebook-editor', 'replace.js'],
   ['notebook-editor', 'locations.js'],
   ['notebook-editor', 'markdown.js'],
+  ['notebook-editor', 'literal.lua'],
   ['notebook-editor', 'panes.js'],
   ['notebook-editor', 'panes.css'],
   ['notebook-editor', 'place.js'],

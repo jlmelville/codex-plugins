@@ -68,3 +68,30 @@ export async function runPreview(
     if (failure) signalGroup(child.pid, 'SIGKILL');
   }
 }
+
+// Both readers use stdin only. Plain documents use the Notebook Editor's
+// CommonMark reader and fixed filter to display embedded HTML as text.
+export function typeset(text, { document = false } = {}) {
+  const tools =
+    process.platform === 'darwin'
+      ? '/Applications/RStudio.app/Contents/Resources/app/quarto/bin/tools'
+      : '/opt/quarto/bin/tools';
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  const env = {
+    HOME: '/var/empty',
+    LANG: 'en_US.UTF-8',
+    PATH: `${tools}/${arch}:${tools}:/opt/homebrew/bin:/usr/local/bin:/usr/bin`
+  };
+  const reader = document
+    ? ['--from=commonmark+tex_math_dollars+pipe_tables+strikeout', '--lua-filter', './literal.lua']
+    : [
+        '--from=markdown_strict-raw_html+tex_math_dollars+tex_math_single_backslash+pipe_tables' +
+          '+fenced_code_blocks+backtick_code_blocks+strikeout+intraword_underscores+lists_without_preceding_blankline'
+      ];
+  return runPreview(
+    'pandoc',
+    ['--sandbox', ...reader, '--to=html5', '--mathml', '--wrap=none', '--no-highlight'],
+    text,
+    { env, timeout: 5000, limit: document ? maxBytes : 512 * 1024 }
+  );
+}

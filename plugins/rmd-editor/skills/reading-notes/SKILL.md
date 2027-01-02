@@ -1,6 +1,6 @@
 ---
 name: reading-notes
-description: Attach private review comments to passages in R Markdown Editor. Use for requests to annotate .Rmd files or to save, transfer or restore reading notes across machines.
+description: Attach private review comments to passages in R Markdown Editor. Use for requests to annotate .md, .markdown or .Rmd files or to save, transfer or restore reading notes across machines.
 ---
 
 # Reading notes

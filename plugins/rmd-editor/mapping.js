@@ -19,7 +19,8 @@ function sourceText(node) {
 function indexBlocks(text, key) {
   const edge = 32;
   const blocks = new Map();
-  for (const block of text.matchAll(/^.+(?:\n.+)*/gm)) {
+  // Tight Markdown lists have no blank line between consecutive items.
+  for (const block of text.matchAll(/^.+(?:\n(?![ \t]*(?:[-+*]|\d+[.)])[ \t]).+)*/gm)) {
     const fingerprint = key(block[0]);
     if (!fingerprint) continue;
     for (const part of new Set([fingerprint.slice(0, edge), fingerprint.slice(-edge)])) {
@@ -39,7 +40,7 @@ function matchTitle(page, text, key, sources) {
     });
   }
 }
-const previewBlocks = 'h1,h2,h3,h4,h5,h6,p,summary';
+const previewBlocks = 'h1,h2,h3,h4,h5,h6,p,summary,li:not(:has(p,ul,ol))';
 function landmarksFor(page, editor) {
   const text = editor.state.doc.toString();
   const key = (s) =>

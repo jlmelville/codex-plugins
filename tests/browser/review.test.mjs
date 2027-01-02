@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { writeFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { open } from './desktop.mjs';
-import { read, fixture, accessibility, browserPage } from './fixtures.mjs';
+import { reloadFromReview, read, fixture, accessibility, browserPage } from './fixtures.mjs';
 
 function articleVersions() {
   const paragraph = (i) => 'Section ' + i + ' contains unchanged text.\n';
@@ -28,7 +28,7 @@ test('checkpoint filters navigate folded edits and an inline deletion rewrite ca
   await button('Review').click();
   await button('Set checkpoint').click();
   writeFileSync(path, latest);
-  await button('Reload & review').click();
+  await reloadFromReview(ui);
   await ui.getByText('Reloaded', { exact: true }).waitFor();
   await button('Outline').click();
   await button('Change list').click();

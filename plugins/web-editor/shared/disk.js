@@ -142,6 +142,7 @@ class FileSession {
     const locked = this.transferring || this.editor.state.readOnly;
     this.button.disabled = locked || !dirty;
     this.reload.disabled = locked || this.reviewButton.disabled || !!this.preview.busy?.();
+    this.views.updateReload?.(this.reload.disabled, this.reloadRequired || !!this.disk);
     this.updateCheckpoint(dirty, locked);
     this.preview.update?.(dirty, this.transferring);
   }

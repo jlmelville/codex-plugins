@@ -68,20 +68,83 @@
             <path d="m10 10 4.5 4.5" /></svg
           >Find
         </button>
-        <button type="button" id="review" aria-pressed="false" aria-controls="reviewBar" disabled>
-          Review
+        <div class="reviewGroup">
+          <button
+            type="button"
+            id="review"
+            aria-pressed="false"
+            aria-controls="reviewBar"
+            disabled
+            title="Compare the draft with Git or a checkpoint"
+          >
+            Review
+          </button>
+          <button
+            id="reviewMore"
+            type="button"
+            popovertarget="reloadOptions"
+            aria-label="More review actions"
+            title="More review actions"
+            disabled
+          >
+            <svg
+              aria-hidden="true"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m2 4 4 4 4-4" />
+            </svg>
+          </button>
+        </div>
+        <div id="reloadOptions" popover>
+          <button
+            type="button"
+            id="reload"
+            title="Check the selected file for changes without running R"
+            disabled
+          >
+            Reload &amp; review
+          </button>
+        </div>
+        <button type="button" id="format" title="Reflow the draft to 100 characters" hidden>
+          Format
         </button>
         <button type="button" id="notes" aria-controls="readingNotes" aria-expanded="false" hidden>
           Notes
         </button>
-        <button
-          type="button"
-          id="reload"
-          title="Check the selected file for changes without running R"
-          disabled
-        >
-          Reload &amp; review
-        </button>
+        <div class="textSize" role="group" aria-label="Source font size">
+          <button
+            type="button"
+            id="smaller"
+            aria-label="A− Decrease font size"
+            title="Decrease font size"
+            disabled
+          >
+            A−
+          </button>
+          <button
+            type="button"
+            id="fontReset"
+            title="Reset font size"
+            aria-label="Reset font size"
+            disabled
+          ></button>
+          <button
+            type="button"
+            id="larger"
+            aria-label="A+ Increase font size"
+            title="Increase font size"
+            disabled
+          >
+            A+
+          </button>
+        </div>
         <button
           type="button"
           id="preview"
@@ -242,6 +305,11 @@
         <button type="button" id="applyRewrite">Keep rewrite</button>
       </div>
     </dialog>
+    <template id="markdownTheme">
+      <style>
+        /* markdown.css */
+      </style>
+    </template>
     <main id="workspace">
       <aside id="changeList" aria-label="Review changes" hidden>
         <div class="filters" role="group" aria-label="Filter changes">
@@ -296,6 +364,7 @@
           <pre id="error" role="alert" hidden></pre>
           <iframe
             title="Rendered document"
+            srcdoc="<!doctype html><html lang='en'><title>Preview</title><body></body></html>"
             sandbox="allow-same-origin"
             referrerpolicy="no-referrer"
             hidden
@@ -330,7 +399,10 @@
       /* locations.js */
       /* outline.js */
       /* markdown.js */
+      /* plain.js */
+      /* format.js */
       /* notes.js */
+      /* toolbar.js */
       /* app.js */
     </script>
   </body>

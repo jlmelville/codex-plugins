@@ -39,7 +39,9 @@ test('the marketplace starts the editor and serves the file entrypoint', () => {
   const { tools } = request('tools/list');
   const open = tools.find((candidate) => candidate.name === 'open_rmd');
   assert.equal(open.title, 'R Markdown Editor');
-  assert.deepEqual(open._meta['openai/ui'].entrypoints, [{ type: 'file', extensions: ['.rmd'] }]);
+  assert.deepEqual(open._meta['openai/ui'].entrypoints, [
+    { type: 'file', extensions: ['.rmd', '.md', '.markdown'] }
+  ]);
   const uri = open._meta.ui.resourceUri;
   const [page] = request('resources/read', { uri }).contents;
   assert.equal(page.uri, uri);
@@ -100,6 +102,8 @@ test('preview only accepts a desktop-supplied absolute R Markdown path', () => {
     [undefined, { expected: 'text' }],
     ['relative.Rmd', { expected: 'text' }],
     ['/tmp/file.txt', { expected: 'text' }],
+    ['/tmp/NEWS.md', { expected: 'text' }],
+    ['/tmp/file.MARKDOWN', { expected: 'text' }],
     ['/tmp/file.Rmd', {}],
     ['/tmp/file.Rmd', { expected: 5 }],
     ['/tmp/file.Rmd', { expected: 'x', path: '/tmp/other.Rmd' }]

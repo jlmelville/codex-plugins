@@ -2,13 +2,13 @@
   const { EditorState } = cm.state;
   const { EditorView, keymap } = cm.view;
   const { history: editHistory, historyKeymap, standardKeymap } = cm.commands;
-  let editor, session, outline, search, views;
+  let editor, session, outline, search, views, plain;
   const button = document.querySelector('#save');
   const request = connectHost(
     'rmd-editor',
     (selected) => {
-      if (!/\.rmd$/i.test(selected?.name) || !selected.resourceUri) {
-        setStatus('Select an .Rmd file.', true);
+      if (!/\.(rmd|md|markdown)$/i.test(selected?.name) || !selected.resourceUri) {
+        setStatus('Select a Markdown or R Markdown file.', true);
         return false;
       }
       loadFile(selected.name, selectedFile(request, selected.resourceUri, { uniformLines: true }));
@@ -34,7 +34,9 @@
 
   async function loadFile(name, file) {
     document.querySelector('#filename').textContent = name;
-    document.title = name + ' · R Markdown Editor';
+    const isPlain = !/\.rmd$/i.test(name);
+    const format = isPlain ? 'Markdown' : 'R Markdown';
+    document.title = name + ' · ' + format + ' Editor';
     setStatus('Reading…');
     try {
       const saved = await file.read();
@@ -45,7 +47,7 @@
         extensions: [
           EditorState.readOnly.of(!writable),
           EditorView.editable.of(writable),
-          editing('R Markdown source'),
+          editing(format + ' source'),
           rmdSyntax.source,
           review.extensions,
           rewriteSlot.of([]),
@@ -54,13 +56,18 @@
         ]
       });
       editor.scrollDOM.addEventListener('scroll', () => scheduleFollow());
+      if (isPlain)
+        plain = markdownPreview(editor, frame, request, editWord, () => {
+          landmarks = null;
+          scheduleFollow(useCaret);
+        });
       views = reviewPanel.document(editor, rmdSyntax.fragment, reviewParts);
       session = new FileSession(
         editor,
         file,
         saved,
-        { ...views, baseline },
-        {
+        { ...views, baseline, updateReload: mountToolbar(editor) },
+        plain || {
           busy: () => busy,
           pause: pausePreview,
           update: updatePreview,
@@ -68,6 +75,7 @@
         }
       );
       outline = mountOutline(editor, rmdSyntax.outlineEntries);
+      if (plain && writable) mountFormat(editor, session, request);
       search = finder.single(editor);
       mountNotes(editor, outline.jump, (args = {}) =>
         request('tools/call', { name: 'rmd_notes', arguments: args })
@@ -397,9 +405,10 @@
 
   preview.addEventListener('click', () => {
     if (!pane.hidden) return setPreview(false);
+    if (plain) return setPreview(true);
     if (session.dirty) return session.save(true);
     setPreview(true);
     render();
   });
-  refresh.addEventListener('click', () => render(false));
+  refresh.addEventListener('click', () => (plain ? plain.refresh() : render(false)));
 })();

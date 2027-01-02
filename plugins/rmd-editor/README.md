@@ -2,6 +2,35 @@
 
 [Install the plugin on macOS or WSL2](../../README.md#install).
 
+For both Markdown and R Markdown, the vertical guide marks the end of column 100. If you can't see
+it, widen the source pane or use **A−**. **A+** enlarges the source. Click the number between the
+buttons to reset the size. These settings affect only this tab and leave the preview and file alone.
+
+**Review** compares your draft with Git or a checkpoint. To check for outside edits, open the arrow
+beside **Review** and choose **Reload & review**. If a save detects a conflict, **Reload & review**
+appears directly on the toolbar.
+
+## Plain Markdown
+
+Open a local `.md` or `.markdown` file with **R Markdown Editor**. **Preview** follows the draft as
+you type. **Save** is separate. Pandoc renders tables, fenced code and dollar-delimited math
+offline. HTML appears as text, images show their descriptions and links stay inactive. Preview never
+runs code or loads a project. You can use Review, Outline, Find and reading notes as usual.
+
+**Format** reflows the draft at 100 characters without saving. One Undo reverses the entire reflow
+and keeps earlier edits. If you keep typing while formatting runs, the editor keeps your new text.
+Choose **Format** again to reflow it.
+
+In `NEWS.md`, **Format** handles only the first release, tightens simple lists and stops if it
+cannot identify the release boundary safely.
+
+Formatting is optional. It needs the local
+[Markdown formatter](https://github.com/jlmelville/codex-workflows) in
+`~/.agents/skills/technical-writing/scripts/`, Python 3, uvx and a cached copy of the pinned tool.
+The editor runs it offline on a temporary copy. Editing and preview work without it.
+
+## R Markdown
+
 Open a local `.Rmd` file in Codex and choose **R Markdown Editor**. Try
 **Allow once** for the first session.
 
@@ -284,19 +313,21 @@ and site settings unchanged.
 
 ## Trust and scope
 
-**Only preview files and projects you trust.** R runs with your local
-file permissions and can read and modify files. The Mac uses a network
-restriction through `sandbox-exec`. Linux uses a separate network namespace
-through `unshare`. If the launcher fails, the preview stops. These measures
-do not isolate the filesystem or protect against untrusted R code, local
-services or Windows interoperability. Opening the source never runs R.
-A separate watcher can still respond to saves.
+Plain Markdown preview renders the draft with local Pandoc. It treats embedded HTML as text, leaves
+links inactive and never executes code blocks.
+
+**Only preview R Markdown files and projects you trust.** R runs with your local file permissions
+and can read and modify files. The Mac uses a network restriction through `sandbox-exec`. Linux uses
+a separate network namespace through `unshare`. If the launcher fails, the preview stops. These
+measures do not isolate the filesystem or protect against untrusted R code, local services or
+Windows interoperability. Opening the source never runs R. A separate watcher can still respond to
+saves.
 
 Desktop supplies the file and its version. A stale save is rejected. Copy
 your draft before reopening if another program changed the file. The
 editor supports UTF-8 text with uniform LF or CRLF line endings.
 
-Both renderers work from a temporary copy of the saved source, adjacent
+Both R renderers work from a temporary copy of the saved source, adjacent
 CSS and the adjacent `figures/` folder. Standalone Quarto executes R in the
 original source directory. For pkgdown the editor also copies package
 metadata, help files and site assets. Chunks run in the temporary article
@@ -368,11 +399,10 @@ dependencies, and Pandoc. These installations can change independently.
   directory, Node also gets read and write access there. Node needs permission
   to start Git and the renderers. Its file permissions do not extend to
   those child processes.
-- `server.mjs` provides the editor and app-only review and preview actions
-  over stdio. Review takes no arguments. Preview takes the expected saved
-  text for comparison only. Desktop supplies the current
-  absolute file path in tool metadata. The Git text or HTML is returned
-  in component metadata. No chat turn is needed to edit, save or preview.
+- `server.mjs` provides the editor and app-only review, preview and formatting actions over stdio.
+  Desktop supplies the path. Review reads the local Git version. R Markdown preview checks the saved
+  text before running R. Plain Markdown preview passes the draft to sandboxed Pandoc with the same
+  HTML-to-text filter as Notebook Editor. Only the editor receives the results.
 - `notes.mjs` exposes one agent tool, `add_rmd_notes`. A separate app-only
   reader, `rmd_notes`, lists notes or formats a saved note by index for the
   selected article. The helper sends only stored Markdown on standard input

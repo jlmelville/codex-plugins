@@ -89,6 +89,9 @@ The checkpoint shows what changed since you set it, including any further
 edits of your own. Switch **Compare with** to Git for the full set of
 uncommitted changes. Checkpoints last for the current tab.
 
+In R Markdown Editor, the arrow beside **Review** opens **Reload & review**. If a save detects a
+conflict, the command appears directly on the toolbar.
+
 In R Markdown and HTML, **Reload & review** also keeps a **Before reload**
 comparison whenever it loads changed text into a clean draft. This lets you
 review the last round even if you forgot to set a checkpoint first.
@@ -141,11 +144,18 @@ the editor never runs cells.
 
 ## R Markdown Editor
 
-[**R Markdown Editor**](plugins/rmd-editor/) lets you edit a local `.Rmd`
-file in Codex with the rendered document alongside it. Once the preview
-is open, prose, italics, bold and literal inline code update as you type
-in matching paragraphs. **Partial draft** means some edits need a full
-render. Other paragraphs keep updating. Typing never runs R.
+[**R Markdown Editor**](plugins/rmd-editor/) shows the source beside the preview. For
+[plain Markdown](plugins/rmd-editor/README.md#plain-markdown) (`.md`, `.markdown`), **Preview**
+follows the draft without saving or running code. The optional **Format** command reflows prose to
+100 characters. One Undo restores your draft.
+
+For R Markdown (`.Rmd`), **Preview** renders the saved file. Prose, italics, bold and inline code
+update as you type in matching paragraphs. **Partial draft** means some edits need a full render.
+Other paragraphs keep updating. With the preview open, saving runs R again.
+
+Scroll through the source and the preview follows along. Double-click a word in the preview to jump
+to it in the source. Use **A−** and **A+** to fit more text or enlarge it. The vertical guide marks
+column 100 when the source pane is wide enough.
 
 Ask an agent to [leave reading notes](plugins/rmd-editor/README.md#reading-notes)
 with `add_rmd_notes`. The next time you open that article, pick a comment
@@ -153,10 +163,6 @@ to jump to the passage. Expanded notes display Markdown and typeset equations
 offline when Pandoc is available. The notes stay in local plugin storage, outside the
 article. The bundled skill also helps agents [transfer private reviews
 between machines](plugins/rmd-editor/README.md#take-a-review-to-another-machine).
-
-Save to run R again and refresh the whole preview. Scroll through the
-source and the preview follows along. Double-click a word in the preview
-to jump to it in the source.
 
 ![Highlighted R Markdown source beside its Quarto preview with an equation and plot](examples/rmd-editor.png)
 
@@ -216,7 +222,7 @@ Under **Open in ChatGPT**, choose the editor for that file type.
 
 - For an HTML page (`.html`, `.htm`), choose **Web Page Editor**.
 - For a Jupyter notebook (`.ipynb`), choose **Notebook Editor**.
-- For an R Markdown file (`.Rmd`), choose **R Markdown Editor**.
+- For Markdown (`.md`, `.markdown`) or R Markdown (`.Rmd`), choose **R Markdown Editor**.
 
 Grant access to the file if prompted. Codex remembers your choice for
 each file type and uses it for chat links too.
@@ -259,7 +265,10 @@ The example already contains its plot. You don't need Jupyter or a kernel.
 
 ### R Markdown Editor
 
-Open [try-me.Rmd](examples/try-me.Rmd).
+For plain Markdown, open [try-me.md](examples/try-me.md) and choose **Preview**. You need local
+Pandoc to see the table and equation. Edit a bullet and watch the preview update before you save.
+
+For R Markdown, open [try-me.Rmd](examples/try-me.Rmd).
 
 You can edit and save without R. To preview the example, you also need
 R, knitr, rmarkdown and Quarto. On macOS the editor uses the Quarto
@@ -383,6 +392,11 @@ Chromium with `./node_modules/.bin/playwright install chromium` and set
 | `node --test tests/pkgdown.mjs` | Check theme reuse, fresh R results and stylesheet changes locally with the [pkgdown preview prerequisites](#r-markdown-editor-1) |
 
 ### Try R Markdown Editor without restarting Codex
+
+For plain Markdown, run `npm run try:editor -- md` with local Pandoc. Edit the temporary copy of
+`examples/try-me.md`. **Preview** shows unsaved changes. With the
+[optional formatter](plugins/rmd-editor/README.md#plain-markdown) available offline, run
+`node --test tests/browser/format-markdown.mjs` to check reflow, Undo and NEWS history.
 
 From a development checkout with the [preview prerequisites](#r-markdown-editor-1),
 run `npm run try:editor -- rmd`. Playwright opens a separate Chrome window on

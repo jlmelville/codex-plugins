@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import { open } from './desktop.mjs';
 import { trial } from './try-editor.mjs';
 import {
+  reloadFromReview,
   read,
   fixture,
   accessibility,
@@ -193,7 +194,7 @@ test(
       '\r\n'
     );
     writeFileSync(path, latest);
-    await button('Reload & review').click();
+    await reloadFromReview(ui);
     await ui.getByText('Reloaded', { exact: true }).waitFor();
     assert.equal(await ui.locator('#compare').inputValue(), 'checkpoint');
     assert.equal(await remaining.innerText(), '2 left');
@@ -237,7 +238,7 @@ test('typing during a real reread keeps the whole draft and the old write condit
 
   await holdReply(page, 'resources/read');
   const button = (name) => ui.getByRole('button', { name, exact: true });
-  await button('Reload & review').click();
+  await reloadFromReview(ui);
   await page.waitForFunction(() => window.deliver);
   await replacePhrase(page, ui, 'first map', 'draft map');
   await page.evaluate(() => window.deliver());
@@ -389,7 +390,7 @@ test('a second disk edit blocks a reviewed save and typing during the retry stay
   await replacePhrase(page, ui, 'first map', 'draft map');
   const first = read(path) + '\nFirst external paragraph.\n';
   writeFileSync(path, first);
-  await button('Reload & review').click();
+  await reloadFromReview(ui);
   await button('Keep my text').first().click();
   await button('Use disk text').click();
   await ui.getByText(/Review complete/).waitFor();
@@ -427,7 +428,7 @@ test('choosing only disk text requires a fresh confirmation and never rewrites t
   const first = read(path).replace('first map', 'disk map');
   await replacePhrase(page, ui, 'first map', 'draft map');
   writeFileSync(path, first);
-  await button('Reload & review').click();
+  await reloadFromReview(ui);
   await button('Use disk text').click();
   const second = first.replace('disk map', 'newer map');
   writeFileSync(path, second);

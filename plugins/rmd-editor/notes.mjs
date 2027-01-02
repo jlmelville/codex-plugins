@@ -4,11 +4,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, linkSync, openSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { documentStore, readRecord } from './place.mjs';
-import { runPreview } from './renderer.mjs';
+import { typeset } from './renderer.mjs';
 
 const string = (maxLength) => ({ type: 'string', minLength: 1, maxLength });
 const fields = {
-  anchor: { ...string(500), description: 'An exact, unique quote from the R Markdown source.' },
+  anchor: { ...string(500), description: 'An exact, unique quote from the Markdown source.' },
   title: string(120),
   note: string(2400),
   question: string(800),
@@ -25,14 +25,17 @@ const notes = {
     additionalProperties: false
   }
 };
-const article = { ...string(4096), description: 'Exact absolute local path ending in .Rmd.' };
+const article = {
+  ...string(4096),
+  description: 'Exact absolute local path ending in .Rmd, .md or .markdown.'
+};
 const maxBytes = 96 * 1024;
 const maxBatches = 64;
 export const notesTool = {
   name: 'add_rmd_notes',
-  title: 'Add private R Markdown reading notes',
+  title: 'Add private Markdown reading notes',
   description:
-    'Use the reading-notes skill to annotate R Markdown or restore a private portable review. ' +
+    'Use the reading-notes skill to annotate Markdown or R Markdown or restore a private portable review. ' +
     'This call adds notes on this machine. ' +
     'Use the exact path and unique quotes from source you already have permission to read. ' +
     'Preserve existing review comments verbatim. Add commentary or a separate question only ' +
@@ -160,35 +163,6 @@ export function addNotes(path, args) {
       }
     ]
   };
-}
-
-// Only the selected article's stored text goes to Pandoc. No R, shell,
-// filters, project settings, file arguments or user-supplied reader options.
-function typeset(text) {
-  const tools =
-    process.platform === 'darwin'
-      ? '/Applications/RStudio.app/Contents/Resources/app/quarto/bin/tools'
-      : '/opt/quarto/bin/tools';
-  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
-  const env = {
-    HOME: '/var/empty',
-    LANG: 'en_US.UTF-8',
-    PATH: `${tools}/${arch}:${tools}:/opt/homebrew/bin:/usr/local/bin:/usr/bin`
-  };
-  return runPreview(
-    'pandoc',
-    [
-      '--sandbox',
-      '--from=markdown_strict-raw_html+tex_math_dollars+tex_math_single_backslash+pipe_tables' +
-        '+fenced_code_blocks+backtick_code_blocks+strikeout+intraword_underscores+lists_without_preceding_blankline',
-      '--to=html5',
-      '--mathml',
-      '--wrap=none',
-      '--no-highlight'
-    ],
-    text,
-    { env, timeout: 5000, limit: 512 * 1024 }
-  );
 }
 
 async function renderNote(item) {

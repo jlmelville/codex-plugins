@@ -70,6 +70,7 @@ function addParagraph(path, text) {
 }
 
 const examples = {
+  md: { ext: 'md', name: 'rmd-editor', title: 'Markdown' },
   rmd: { ext: 'Rmd', name: 'rmd-editor', title: 'R Markdown' },
   html: { ext: 'html', name: 'web-editor', title: 'HTML' },
   notebook: { ext: 'ipynb', name: 'notebook-editor', title: 'notebook' }
@@ -120,7 +121,7 @@ export async function trial(t, { visible = false, format = 'rmd' } = {}) {
 if (import.meta.main) {
   const format = process.argv[2] ?? 'rmd';
   if (process.argv.length > 3 || !Object.hasOwn(examples, format)) {
-    throw new Error('Usage: npm run try:editor -- rmd|html|notebook');
+    throw new Error('Usage: npm run try:editor -- md|rmd|html|notebook');
   }
   await using cleanup = new AsyncDisposableStack();
   const { page, path } = await trial(

@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+  color: light-dark(#202935, #e1e5eb);
+  background: Canvas;
+  --line: color-mix(in srgb, currentColor 18%, transparent);
+  --inset: color-mix(in srgb, currentColor 6%, transparent);
+}
+body {
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+  margin: 0 auto;
+  max-width: 72ch;
+  padding: 0.5em clamp(1em, 5vw, 2.5em) 3em;
+  overflow-wrap: anywhere;
+}
+:is(h1, h2, h3, h4, h5, h6) {
+  line-height: 1.28;
+  margin-block: 1.4em 0.5em;
+  text-wrap: balance;
+}
+body > :first-child {
+  margin-top: 0.55em;
+}
+h1,
+h2 {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--line);
+}
+h1 {
+  font-size: 1.7em;
+}
+h2 {
+  font-size: 1.35em;
+}
+ul,
+ol {
+  padding-inline-start: 1.55em;
+}
+li + li {
+  margin-top: 0.42em;
+}
+a {
+  color: light-dark(#115da2, #8ac2ff);
+}
+blockquote {
+  margin-inline: 0;
+  border-inline-start: 4px solid var(--line);
+  padding-inline-start: 1em;
+}
+code {
+  background: var(--inset);
+  font:
+    0.91em/1.5 ui-monospace,
+    monospace;
+  padding: 0.09em 0.27em;
+  border-radius: 4px;
+}
+pre,
+table,
+.equation {
+  overflow: auto;
+}
+pre {
+  background: var(--inset);
+  padding: 0.8em;
+}
+pre code {
+  background: none;
+  padding: 0;
+}
+table {
+  display: block;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 0.3em 0.6em;
+  border: 1px solid var(--line);
+  overflow-wrap: normal;
+}
+th {
+  background: var(--inset);
+  text-align: start;
+}
+math[display='block'] {
+  min-width: max-content;
+  padding-block: 0.4em;
+}

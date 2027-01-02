@@ -1,9 +1,9 @@
-// Desktop owns file reads and writes. Only the app's preview tool runs the local renderer.
-import { runPreview, maxBytes } from './renderer.mjs';
+// Desktop owns the selected document. Local renderers and the formatter are app-only.
+import { runPreview, maxBytes, typeset } from './renderer.mjs';
 import { editorPlace, placeTool } from './place.mjs';
 import { addNotes, notesTool, readNotes, readerTool } from './notes.mjs';
 import { execFile } from 'node:child_process';
-import { basename, dirname, isAbsolute } from 'node:path';
+import { basename, dirname, extname, isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 const local = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 const manifest = JSON.parse(local('./plugin.json'));
 const html = local('./editor.html')
-  .replace(/\/\* ([a-z]+\.js|editor\.css|panes\.css) \*\//g, (_, file) => local(file))
+  .replace(/\/\* ([a-z]+\.js|editor\.css|panes\.css|markdown\.css) \*\//g, (_, file) => local(file))
   .replace('{{version}}', manifest.version)
   .replace('/* vendor */', () => local('./vendor/codemirror.js'));
 // The desktop registry can refresh before an existing chat's server does.
@@ -22,10 +22,14 @@ const viewer = {
   name: manifest.extensions['com.openai'].interface.displayName,
   mimeType: 'text/html;profile=mcp-app'
 };
+const extensions = ['.rmd', '.md', '.markdown'];
+const supportedFile = (name) =>
+  typeof name === 'string' && extensions.includes(extname(name).toLowerCase());
+const isRmd = (name) => extname(name).toLowerCase() === '.rmd';
 const open = {
   name: 'open_rmd',
   title: viewer.name,
-  description: 'Open the R Markdown file selected in this desktop tab.',
+  description: 'Open the Markdown or R Markdown file selected in this desktop tab.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -39,7 +43,7 @@ const open = {
   },
   _meta: {
     ui: { resourceUri: viewer.uri, visibility: ['app'] },
-    'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.rmd'] }] }
+    'openai/ui': { entrypoints: [{ type: 'file', extensions }] }
   }
 };
 
@@ -55,15 +59,33 @@ const preview = {
   },
   _meta: { ui: { visibility: ['app'] } }
 };
+const markdown = {
+  name: 'preview_markdown',
+  title: 'Preview a Markdown draft locally',
+  description: 'Typeset the current text with Pandoc without saving or running code.',
+  inputSchema: {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+    additionalProperties: false
+  },
+  _meta: { ui: { visibility: ['app'] } }
+};
+const format = {
+  ...markdown,
+  name: 'format_markdown',
+  title: 'Format a Markdown draft',
+  description: 'Return the formatted draft from an offline temporary copy without saving the file.'
+};
 const baseline = {
   name: 'review_rmd',
-  title: 'Read the last committed version of the open R Markdown file',
+  title: 'Read the last committed version of the open Markdown file',
   description: 'Compare against the local Git commit without staging, saving or rendering.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   _meta: { ui: { visibility: ['app'] } }
 };
 const place = placeTool('rmd_place');
-const fileTools = [preview, baseline, place, readerTool];
+const fileTools = [preview, markdown, format, baseline, place, readerTool];
 const run = promisify(execFile);
 
 function problem(message) {
@@ -73,12 +95,7 @@ function problem(message) {
 // App tools operate only on the file identified by Desktop. The frame cannot
 // choose a path, Git revision, renderer flags or command.
 function articlePath(path) {
-  return typeof path === 'string' &&
-    isAbsolute(path) &&
-    /\.rmd$/i.test(path) &&
-    !path.includes('\0')
-    ? path
-    : null;
+  return supportedFile(path) && isAbsolute(path) && !path.includes('\0') ? path : null;
 }
 
 async function committed(path) {
@@ -112,28 +129,29 @@ async function committed(path) {
   }
 }
 
+function isolatedScript(script, argument, input, environment, timeout) {
+  const linux = process.platform === 'linux';
+  if (!linux && process.platform !== 'darwin') throw new Error('Unsupported host');
+  const [launcher, ...flags] = linux
+    ? ['/usr/bin/unshare', '--user', '--map-current-user', '--net', '--']
+    : ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)'];
+  const env = {
+    ...environment,
+    PATH: linux
+      ? '/usr/local/bin:/usr/bin:/bin:/opt/quarto/bin'
+      : '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
+  };
+  return runPreview(launcher, [...flags, '/bin/sh', script, argument], input, { env, timeout });
+}
+
 async function render(path, expected) {
   // Never retry an isolated render outside its platform's network restrictions.
   const linux = process.platform === 'linux';
   if (!linux && process.platform !== 'darwin') {
     return problem('Preview requires macOS or a Linux agent in WSL2.');
   }
-  const [launcher, ...flags] = linux
-    ? ['/usr/bin/unshare', '--user', '--map-current-user', '--net', '--']
-    : ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)'];
-  const env = {
-    ...process.env,
-    PATH: linux
-      ? '/usr/local/bin:/usr/bin:/bin:/opt/quarto/bin'
-      : '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
-  };
   try {
-    const stdout = await runPreview(
-      launcher,
-      [...flags, '/bin/sh', './preview.sh', path],
-      expected,
-      { env }
-    );
+    const stdout = await isolatedScript('./preview.sh', path, expected, process.env);
     if (!stdout.includes('<html')) return problem('The renderer returned no HTML.');
     // Component-only result, never part of the conversation.
     return { result: { content: [], _meta: { html: stdout } } };
@@ -162,23 +180,75 @@ function renderError({ code, stderr = '', killed }, linux) {
   return problem(message || 'Could not render the saved file.');
 }
 
+// The document cannot supply a command, config, working directory or filename.
+// NEWS gets the shared formatter's first-entry rule even for an unsaved draft.
+async function proposeFormat(path, text) {
+  const name = basename(path).toLowerCase() === 'news.md' ? 'NEWS.md' : 'draft.md';
+  const { HOME, TMPDIR, UV_CACHE_DIR } = process.env;
+  try {
+    const output = await isolatedScript(
+      './format.sh',
+      name,
+      text,
+      {
+        HOME,
+        TMPDIR,
+        UV_CACHE_DIR,
+        LANG: 'en_US.UTF-8',
+        UV_OFFLINE: '1',
+        UV_NO_CONFIG: '1',
+        UV_PYTHON_DOWNLOADS: 'never'
+      },
+      10000
+    );
+    return { result: { content: [], _meta: { text: output, news: name === 'NEWS.md' } } };
+  } catch ({ stderr = '', killed }) {
+    if (killed) return problem('Formatting timed out. The draft is unchanged.');
+    const reason = stderr.match(/^format-markdown: (?:NEWS|draft)\.md: (.+)$/m)?.[1];
+    if (reason && !reason.includes('uvx') && !reason.includes('/'))
+      return problem('No changes proposed. ' + reason);
+    return problem('Formatting needs the local Markdown formatter and its cached offline tools.');
+  }
+}
+
+async function renderMarkdown(text) {
+  try {
+    const output = await typeset(text, { document: true });
+    return { result: { content: [], _meta: { html: output } } };
+  } catch {
+    return problem('Could not preview the draft with local Pandoc.');
+  }
+}
+
+const invalid = () => problem('Reopen a local .Rmd, .md or .markdown file in Codex.');
+
 async function fileTool(path, params) {
-  if (!path) return problem('Reopen a local .Rmd file in Codex.');
+  if (!path) return invalid();
   if (params.name === place.name) return { result: editorPlace(path, params.arguments) };
   const args = params.arguments ?? {};
   const count = Object.keys(args).length;
   if (params.name === readerTool.name) return { result: await readNotes(path, args) };
   if (params.name === baseline.name && count === 0) return committed(path);
-  if (params.name === preview.name && count === 1 && typeof args.expected === 'string')
+  if (count !== 1) return invalid();
+  return previewTool(path, params.name, args);
+}
+
+function previewTool(path, name, args) {
+  if (isRmd(path)) {
+    if (name !== preview.name || typeof args.expected !== 'string') return invalid();
     return render(path, args.expected);
-  return problem('Reopen a local .Rmd file in Codex.');
+  }
+  if (typeof args.text !== 'string') return invalid();
+  if (name === format.name) return proposeFormat(path, args.text);
+  if (name === markdown.name) return renderMarkdown(args.text);
+  return invalid();
 }
 
 function toolCall(params) {
   const selected = params._meta?.['openai/resource'];
   if (params.name === notesTool.name) {
     const path = articlePath(params.arguments?.article);
-    if (!path || selected) return problem('Supply an absolute .Rmd path.');
+    if (!path || selected) return problem('Supply an absolute .Rmd, .md or .markdown path.');
     return { result: addNotes(path, params.arguments) };
   }
   if (fileTools.some((tool) => tool.name === params.name))
@@ -190,15 +260,14 @@ function openFile(params) {
   const file = params.arguments?.file;
   if (
     params.name === open.name &&
-    typeof file?.name === 'string' &&
-    /\.rmd$/i.test(file.name) &&
+    supportedFile(file?.name) &&
     typeof file.resourceUri === 'string' &&
     file.resourceUri
   ) {
     // Desktop supplies the resource handle separately via the tool-input event.
     return { result: { content: [] } };
   }
-  return { error: { code: -32602, message: 'Select an R Markdown file.' } };
+  return { error: { code: -32602, message: 'Select a Markdown or R Markdown file.' } };
 }
 
 async function reply(method, params) {

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { open, startServer } from './desktop.mjs';
 import {
+  reloadFromReview,
   accessibility,
   browserPage,
   fixture,
@@ -164,7 +165,7 @@ test('opening shows notes and targets a folded quote. Refresh respects the draft
   await ui.locator('#review').click();
   await ui.locator('#checkpoint').click();
   writeFileSync(path, source + '\nAn external change.');
-  await ui.locator('#reload').click();
+  await reloadFromReview(ui);
   await ui.getByText('Reloaded', { exact: true }).waitFor();
   await ui.locator('#compact').check();
   assert.equal(await ui.locator('.cm-line').filter({ hasText: first.anchor }).count(), 0);

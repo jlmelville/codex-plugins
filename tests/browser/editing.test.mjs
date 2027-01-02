@@ -2,14 +2,40 @@ import { strict as assert } from 'node:assert';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { open } from './desktop.mjs';
-import { browserPage, fixture, read } from './fixtures.mjs';
+import { reloadFromReview, browserPage, fixture, read } from './fixtures.mjs';
 import { trial } from './try-editor.mjs';
+
+test('resizing the source keeps a distant selection in view', async (t) => {
+  const { path } = fixture(t, 'Rmd');
+  const paragraph = 'A paragraph long enough to wrap in the source pane. '.repeat(3);
+  writeFileSync(
+    path,
+    (paragraph + '\n\n').repeat(350) + 'Selected passage\n' + paragraph.repeat(25)
+  );
+  const { page } = await browserPage(t);
+  const ui = await open(t, page, 'rmd-editor', path);
+  await ui.locator('#find').click();
+  const field = ui.getByRole('textbox', { name: /Find in/ });
+  await field.fill('Selected passage');
+  await field.press('Enter');
+  await ui.locator('.cm-searchMatch-selected').waitFor();
+  await field.press('Escape');
+  await ui.locator('#smaller').click();
+  await ui.locator('#smaller').click();
+  await ui.waitForFunction(() => {
+    const selection = getSelection();
+    if (selection.toString() !== 'Selected passage') return false;
+    const text = selection.getRangeAt(0).getBoundingClientRect();
+    const pane = document.querySelector('#source').getBoundingClientRect();
+    return text.top >= pane.top && text.bottom <= pane.bottom;
+  });
+});
 
 test('R Markdown protects mixed line endings on reload and on open', async (t) => {
   const { page, ui, path, errors } = await trial(t, { visible: false });
   const mixed = 'A\r\nB\nC\n';
   writeFileSync(path, mixed);
-  await ui.locator('#reload').click();
+  await reloadFromReview(ui);
   await ui.getByText(/Mixed or unsupported line endings on disk/).waitFor();
   await ui.locator('#save').click();
   await ui.getByText(/Choose Reload & review/).waitFor();

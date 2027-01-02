@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { open } from './desktop.mjs';
-import { browserPage, fixture, read, replacePhrase } from './fixtures.mjs';
+import { reloadFromReview, browserPage, fixture, read, replacePhrase } from './fixtures.mjs';
 
 test('Before reload isolates each external edit from saved prose, Git and a manual checkpoint', async (t) => {
   const { path, original } = fixture(t, 'Rmd');
@@ -13,15 +13,20 @@ test('Before reload isolates each external edit from saved prose, Git and a manu
   const button = (name) => ui.getByRole('button', { name, exact: true });
   const compare = ui.locator('#compare');
   const remaining = () => ui.locator('#remaining').innerText();
-  const reload = button('Reload & review');
+  const more = button('More review actions');
+  await more.press('Enter');
+  await ui.locator('#reload:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await ui.locator('#reviewMore:focus').waitFor();
+  assert.ok(await ui.locator('#reload').isHidden());
 
-  await reload.click();
+  await reloadFromReview(ui);
   await ui.getByText('No new version found').waitFor();
   assert.equal(await compare.locator('option').count(), 1);
 
   const first = mine.replace('first map', 'first plot');
   writeFileSync(path, first);
-  await reload.click();
+  await reloadFromReview(ui);
   await ui.getByText('Reloaded', { exact: true }).waitFor();
   assert.equal(await compare.locator('option:checked').innerText(), 'Before reload');
   assert.equal(await remaining(), '1 left');
@@ -39,7 +44,7 @@ test('Before reload isolates each external edit from saved prose, Git and a manu
 
   const second = saved + '\nA new suggestion.\n';
   writeFileSync(path, second);
-  await reload.click();
+  await reloadFromReview(ui);
   await ui.getByText('Reloaded', { exact: true }).waitFor();
   assert.equal(await compare.inputValue(), 'checkpoint');
   assert.equal(await remaining(), '2 left');

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { open } from './desktop.mjs';
-import { accessibility, browserPage, fixture, read } from './fixtures.mjs';
+import { reloadFromReview, accessibility, browserPage, fixture, read } from './fixtures.mjs';
 
 async function article(t, before, after) {
   const { path } = fixture(t, 'Rmd');
@@ -10,7 +10,7 @@ async function article(t, before, after) {
   const { page, errors } = await browserPage(t);
   const ui = await open(t, page, 'rmd-editor', path);
   writeFileSync(path, after);
-  await ui.locator('#reload').click();
+  await reloadFromReview(ui);
   await ui.getByText('Reloaded', { exact: true }).waitFor();
   const parts = ui.locator('.partList section');
   return { ui, page, errors, path, parts };
